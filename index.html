@@ -537,6 +537,32 @@ $('arch').onchange=async()=>{try{
     guardarCfg();refrescar();aviso('Respaldo restaurado')}
 }catch(e){alert('Ese archivo no es un respaldo válido.')}$('arch').value=''};
 
+/* ================= PUNTOS DE MILES MIENTRAS ESCRIBES ================= */
+/* Los puntos que ya hay son de miles. El punto o la coma que acabas de escribir cuenta como decimal. */
+document.addEventListener('beforeinput',e=>{const el=e.target;if(el.matches?.('input[inputmode=decimal]'))el._c=el.value.replace(/[^\d,]/g,'')},true);
+document.addEventListener('input',e=>{
+  const el=e.target;if(!el.matches?.('input[inputmode=decimal]'))return;
+  const v=el.value,pos=el.selectionStart??v.length;let c,caret;
+  if(e.inputType==='insertFromPaste'||e.inputType==='insertFromDrop'){
+    const n=num(v);c=isNaN(n)?'':String(n).replace('.',',');caret=c.length;
+  }else{
+    let before=v.slice(0,pos),after=v.slice(pos);
+    if(e.data==='.'||e.data===','){const b=before.slice(0,-1);before=(b.includes(',')||after.includes(','))?b:b+','}
+    before=before.replace(/[^\d,]/g,'');after=after.replace(/[^\d,]/g,'');
+    c=before+after;caret=before.length;
+    /* si lo borrado fue solo un punto, se borra también el dígito de al lado */
+    if(e.inputType==='deleteContentBackward'&&c===el._c&&caret>0){c=c.slice(0,caret-1)+c.slice(caret);caret--}
+    else if(e.inputType==='deleteContentForward'&&c===el._c){c=c.slice(0,caret)+c.slice(caret+1)}
+  }
+  const i=c.indexOf(',');let ent=i>-1?c.slice(0,i):c,dec=i>-1?c.slice(i+1).replace(/,/g,'').slice(0,4):'';
+  const hayComa=i>-1,antes=ent.length;ent=ent.replace(/^0+(?=\d)/,'');caret-=Math.min(antes-ent.length,caret);
+  if(hayComa&&ent===''){ent='0';caret++}
+  const txt=ent.replace(/\B(?=(\d{3})+(?!\d))/g,'.')+(hayComa?','+dec:'');
+  let p=0,vistos=0;while(p<txt.length&&vistos<Math.min(caret,txt.replace(/\./g,'').length)){if(txt[p]!=='.')vistos++;p++}
+  if(el.value!==txt)el.value=txt;
+  try{el.setSelectionRange(p,p)}catch(x){}
+},true);
+
 /* ================= GENERAL ================= */
 let vista='Inicio';
 function ver(n){vista=n;for(const v of ['Inicio','Pagar','Ajustes']){$('v'+v).hidden=v!==n;$('n'+v).classList.toggle('on',v===n)}

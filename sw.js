@@ -1,5 +1,5 @@
 // Guarda la app para que abra sin internet. Las tasas siempre se piden en línea.
-const CACHE = 'pagoassist-v1';
+const CACHE = 'pagoassist-v2';
 const ARCHIVOS = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
