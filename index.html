@@ -24,7 +24,7 @@ h1{font-size:18px;margin:0}
 #estado button{color:#fff;border-color:rgba(255,255,255,.6);padding:2px 10px;font-size:12px}
 main{max-width:520px;margin:0 auto;padding:12px 12px 96px}
 nav.abajo{position:fixed;left:0;right:0;bottom:0;z-index:2;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center}
-nav.abajo button{flex:1;max-width:173px;border:0;border-radius:0;padding:12px 4px;color:var(--mut)}
+nav.abajo button{flex:1;max-width:130px;border:0;border-radius:0;padding:12px 2px;color:var(--mut);font-size:14px}
 nav.abajo button.on{color:var(--acc);font-weight:700;box-shadow:inset 0 3px var(--acc)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
 label{display:block;font-size:13px;color:var(--mut);margin-top:10px}
@@ -47,6 +47,8 @@ button{font:inherit;border:1px solid var(--acc);background:transparent;color:var
 .res ol{margin:6px 0;padding-left:22px}.res li{margin:4px 0}
 .t{font-size:18px}
 .op{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;border-radius:10px;margin-top:6px;padding:8px 10px;border-color:var(--line)}
+.dos button.on{background:var(--acc);color:#fff}
+div.op{border:1px solid var(--line)}
 .op.sel{border:2px solid var(--acc)}
 .op.no{opacity:.55}
 .op span:last-child{text-align:right;white-space:nowrap}
@@ -136,6 +138,22 @@ summary{cursor:pointer;font-weight:600}
 <div class="card res" id="pres" hidden></div>
 </section>
 
+<!-- ================= CAMBIOS ================= -->
+<section id="vCambios" hidden>
+<div class="card"><b>Cambiar bolívares a USDT</b>
+<div class="dos" style="margin-top:8px"><button type="button" id="cmBs" class="on">Tengo Bs</button><button type="button" id="cmUsdt">Quiero USDT</button></div>
+<label for="cmonto" id="lcmonto">¿Cuántos bolívares vas a cambiar?</label>
+<input id="cmonto" inputmode="decimal" placeholder="0,00">
+<div class="chips" id="ctodo"></div>
+<label for="cp2p">Precio P2P para comprar (Bs por USDT)</label><input id="cp2p" inputmode="decimal">
+<div class="chips" id="cplats"></div>
+<p class="small">Es una referencia. Escribe el precio del anuncio que vayas a usar.</p>
+<label for="cconv">Precio en Convertir de Binance (Bs por USDT)</label><input id="cconv" inputmode="decimal">
+<p class="small">Es el que ves en Binance al convertir, antes de la comisión (<span id="ccom"></span>). Cámbialo cada vez porque varía durante el día. Si lo dejas vacío, supongo que es igual al del P2P.</p>
+</div>
+<div class="card res" id="cres" hidden></div>
+</section>
+
 <!-- ================= AJUSTES ================= -->
 <section id="vAjustes" hidden>
 <div class="card"><b>Tasas</b>
@@ -148,6 +166,10 @@ summary{cursor:pointer;font-weight:600}
 </div>
 <div class="card"><b>Venta de USDT</b>
 <label for="a_com">Comisión al vender (%)</label><input id="a_com" inputmode="decimal">
+</div>
+<div class="card"><b>Compra directa en Binance (Convertir)</b>
+<label for="a_cd">Comisión de Binance (%)</label><input id="a_cd" inputmode="decimal">
+<p class="small">Es la que te muestra Binance al convertir bolívares a USDT. Si cambia, corrígela aquí.</p>
 </div>
 <div class="card"><b>USDC en Ronin</b>
 <label for="a_ruta">Cómo los pasas a Binance</label>
@@ -175,6 +197,7 @@ summary{cursor:pointer;font-weight:600}
 <nav class="abajo">
 <button type="button" id="nInicio" class="on">🏠 Inicio</button>
 <button type="button" id="nPagar">💳 Pagar</button>
+<button type="button" id="nCambios">🔄 Cambios</button>
 <button type="button" id="nAjustes">⚙️ Ajustes</button>
 </nav>
 <div id="toast" role="status" hidden></div>
@@ -205,7 +228,7 @@ const CUENTAS={bs:'Bolívares',cash:'Dólares en efectivo',usdt:'USDT en Binance
 const dinero=(n,m)=>m==='bs'?'Bs '+fmt(n):m==='cash'?'$'+fmt(n):fmt(n)+' '+m.toUpperCase();
 function aviso(t){const e=$('toast');e.textContent=t;e.hidden=false;clearTimeout(aviso.h);aviso.h=setTimeout(()=>e.hidden=true,2800)}
 
-let cfg=Object.assign({bcv:0,par:0,p2p:0,plat:'Binance',plats:[],ts:0,fallo:'',com:0,ruta:'ron',ronfee:1,min:50,rec:0,umbral:3},store.get('cfg')||{});
+let cfg=Object.assign({bcv:0,par:0,p2p:0,plat:'Binance',plats:[],ts:0,fallo:'',com:0,ruta:'ron',ronfee:1,min:50,rec:0,umbral:3,comDir:1.5,conv:0,compra:0,comprasPlats:[],platCompra:'Binance',compraManual:false},store.get('cfg')||{});
 const guardarCfg=()=>store.set('cfg',cfg);
 let movs=store.get('movs');if(!Array.isArray(movs))movs=[];
 const guardarMovs=()=>store.set('movs',movs);
@@ -217,6 +240,7 @@ async function json(u){const c=new AbortController();const h=setTimeout(()=>c.ab
 const NOMBRES={binancep2p:'Binance',okexp2p:'OKX',bybitp2p:'Bybit',bitgetp2p:'Bitget',bingxp2p:'BingX',mexcp2p:'MEXC'};
 /* CriptoYa da dos precios por plataforma: se toma el menor para no prometer de más */
 const precioVenta=x=>{const v=[x.totalBid,x.totalAsk,x.bid,x.ask].filter(n=>n>0);return v.length?Math.min(...v):0};
+const precioCompra=x=>{const v=[x.totalBid,x.totalAsk,x.bid,x.ask].filter(n=>n>0);return v.length?Math.max(...v):0};
 let cargando=false;
 async function cargarTasas(){
   if(cargando)return;cargando=true;$('hEst').textContent='Actualizando…';
@@ -230,6 +254,8 @@ async function cargarTasas(){
   const l=cy.status==='fulfilled'?Object.keys(NOMBRES).filter(k=>cy.value?.[k]).map(k=>[NOMBRES[k],precioVenta(cy.value[k])]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]):[];
   if(l.length){cfg.plats=l;const e=l.find(x=>x[0]===cfg.plat)||l.find(x=>x[0]==='Binance')||l[0];cfg.plat=e[0];cfg.p2p=e[1]}
   else{fallas.push('P2P');if(!cfg.p2p&&cfg.par)cfg.p2p=cfg.par}
+  if(cy.status==='fulfilled'){const c=Object.keys(NOMBRES).filter(k=>cy.value?.[k]).map(k=>[NOMBRES[k],precioCompra(cy.value[k])]).filter(x=>x[1]>0).sort((a,b)=>a[1]-b[1]);
+    if(c.length){cfg.comprasPlats=c;if(!cfg.compraManual){const e=c.find(x=>x[0]===cfg.platCompra)||c.find(x=>x[0]==='Binance')||c[0];cfg.platCompra=e[0];cfg.compra=e[1]}}}
   if(fallas.length<4)cfg.ts=Date.now();
   cfg.fallo=fallas.join(', ');
   guardarCfg();cargando=false;refrescar();
@@ -509,8 +535,61 @@ $('pmon').onchange=$('pacepta').onchange=$('pacpay').onchange=()=>{selId=null;ca
 for(const k in CUENTAS)$('s_'+k).oninput=()=>{saldosEditados=true;selId=null;const s={};for(const j in CUENTAS)s[j]=val('s_'+j);store.set('saldos',s);llenarSaldos();calcPago()};
 $('prest').onclick=()=>{saldosEditados=false;llenarSaldos();calcPago()};
 
+/* ================= CAMBIOS (Bs → USDT) ================= */
+let cmodo='bs',selC=null,cultimo=null;
+function calcCambio(){
+  const todo=saldosMios().bs,out=$('cres');
+  $('cmBs').classList.toggle('on',cmodo==='bs');$('cmUsdt').classList.toggle('on',cmodo==='usdt');
+  $('lcmonto').textContent=cmodo==='bs'?'¿Cuántos bolívares vas a cambiar?':'¿Cuántos USDT quieres comprar?';
+  $('ccom').textContent='comisión '+fmt(cfg.comDir)+' %';
+  if(document.activeElement!==$('cp2p'))$('cp2p').value=cfg.compra?fmt(cfg.compra):'';
+  if(document.activeElement!==$('cconv'))$('cconv').value=cfg.conv?fmt(cfg.conv):'';
+  chips('ctodo',cmodo==='bs'?[['Todo lo que tengo: Bs',todo]]:[],num($('cmonto').value),v=>{$('cmonto').value=fmt(v);selC=null;calcCambio()});
+  chips('cplats',cfg.comprasPlats,cfg.compra,v=>{const e=cfg.comprasPlats.find(x=>x[1]===v);cfg.platCompra=e[0];cfg.compra=v;cfg.compraManual=false;guardarCfg();selC=null;calcCambio()});
+  const monto=num($('cmonto').value),Pp=cfg.compra,Pd=cfg.conv>0?cfg.conv:Pp,c=cfg.comDir/100;
+  if(!(monto>0)){out.hidden=true;return}
+  out.hidden=false;
+  if(!(Pp>0)){out.textContent='Falta el precio del P2P. Escríbelo arriba.';return}
+  const rP={id:'p2p',nombre:'Comprar en P2P',nota:'Compra de USDT por P2P en '+cfg.platCompra,P:Pp,com:0};
+  const rD={id:'dir',nombre:'Directo en Binance (Convertir)',nota:'Compra directa de USDT en Binance',P:Pd,com:c};
+  for(const r of [rP,rD]){
+    if(cmodo==='bs'){r.bs=monto;r.usdt=monto*(1-r.com)/r.P}
+    else{r.usdt=monto;r.bs=monto*r.P/(1-r.com)}
+    r.comBs=r.bs*r.com;r.efec=r.bs/r.usdt;
+  }
+  const mejor=cmodo==='bs'?(rP.usdt>=rD.usdt?rP:rD):(rP.bs<=rD.bs?rP:rD),otra=mejor===rP?rD:rP;
+  const ahorro=cmodo==='bs'?mejor.usdt-otra.usdt:(otra.bs-mejor.bs)/mejor.efec;
+  let rec=mejor,msg;
+  if(mejor===rD)msg=`Con la comisión incluida, el directo te da más: ahorras ≈ $${fmt(ahorro)} frente a P2P, sin buscar anuncios ni depender de otra persona.`;
+  else if(ahorro>=cfg.umbral-0.005)msg=`P2P te ahorra ≈ $${fmt(ahorro)} frente al directo. Sí vale la pena el proceso.`;
+  else{rec=rD;msg=`P2P sería más barato por solo ≈ $${fmt(ahorro)}, menos de tu mínimo de $${fmt(cfg.umbral)}. Conviene el directo: es instantáneo y sin riesgo de otra persona.`}
+  const sel=[rP,rD].find(r=>r.id===selC)||rec;cultimo={sel};
+  const H=[`<b class="t">👉 Te conviene: ${rec.nombre.toLowerCase()}</b><div>${msg}</div>`];
+  H.push('<div style="margin-top:10px"><b>Comparación</b> <span class="small">(toca una para elegirla)</span></div>');
+  for(const r of [rP,rD])H.push(`<button type="button" data-r="${r.id}" class="op${r===sel?' sel':''}"><span>${r.nombre}${r===rec?' ✓':''}<br><small class="${r.com?'down':'up'}">${r.com?`Comisión: Bs ${fmt(r.comBs)} (≈ $${fmt(r.comBs/r.P)})`:'Sin comisión: el costo va en el precio'}</small></span><span><b>${cmodo==='bs'?fmt(r.usdt)+' USDT':'Bs '+fmt(r.bs)}</b><br><small>a Bs ${fmt(r.efec)} por USDT</small></span></button>`);
+  if(sel.bs>todo+0.005)H.push(`<div class="small down" style="margin-top:6px">Eso es más de los Bs que tienes anotados (Bs ${fmt(todo)}).</div>`);
+  if(!(cfg.conv>0))H.push('<div class="small" style="margin-top:6px">No escribiste el precio de Convertir: supuse que es igual al del P2P. Escríbelo para un resultado exacto.</div>');
+  H.push(`<div class="small" style="margin-top:6px">Cómo comparo: la comisión del directo (${fmt(cfg.comDir)} %) se descuenta de los bolívares antes de convertir. Si Binance te muestra otra cantidad, escribe en "Precio en Convertir" lo que realmente pagas por cada USDT (Bs pagados ÷ USDT recibidos) y pon la comisión en 0 en Ajustes.</div>`);
+  H.push('<div class="small">Esto no incluye lo que cobre tu banco por el Pago Móvil o la transferencia.</div>');
+  out.innerHTML=H.join('');
+  if(movs.length&&sel.bs<=todo+0.005)out.append(boton('✓ Ya cambié así: registrar en Mi dinero',registrarCambio,'send'));
+  else if(!movs.length)out.append(nodo('p','Anota tu dinero en Inicio y podrás registrar los cambios con un toque.','small'));
+}
+function registrarCambio(){
+  const {sel}=cultimo;
+  if(!confirm(`Se anotará en Mi dinero, con fecha de hoy, el cambio de Bs ${fmt(sel.bs)} a ${fmt(sel.usdt)} USDT. Si Binance te dio otra cantidad, corrígelo con Editar. ¿Seguir?`))return;
+  movs.push({id:Date.now(),fecha:hoyLocal(),tipo:'chg',mon:'bs',monto:r2(sel.bs),mon2:'usdt',monto2:r2(sel.usdt),nota:sel.nota});
+  guardarMovs();$('cmonto').value='';selC=null;ver('Inicio');aviso('Cambio registrado');
+}
+function setModo(m){cmodo=m;selC=null;const t=saldosMios().bs;$('cmonto').value=m==='bs'&&t>0?fmt(t):'';calcCambio()}
+$('cmBs').onclick=()=>setModo('bs');$('cmUsdt').onclick=()=>setModo('usdt');
+$('cmonto').oninput=()=>{selC=null;calcCambio()};
+$('cp2p').oninput=()=>{const n=num($('cp2p').value);if(n>0){cfg.compra=n;cfg.compraManual=true;guardarCfg()}selC=null;calcCambio()};
+$('cconv').oninput=()=>{const n=num($('cconv').value);cfg.conv=n>0?n:0;guardarCfg();selC=null;calcCambio()};
+$('cres').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(b){selC=b.dataset.r;calcCambio()}});
+
 /* ================= AJUSTES ================= */
-const CAMPOS={a_bcv:'bcv',a_par:'par',a_p2p:'p2p',a_com:'com',a_ron:'ronfee',a_min:'min',a_rec:'rec',a_umb:'umbral'};
+const CAMPOS={a_bcv:'bcv',a_par:'par',a_p2p:'p2p',a_com:'com',a_ron:'ronfee',a_min:'min',a_rec:'rec',a_umb:'umbral',a_cd:'comDir'};
 function pintarAjustes(){
   for(const id in CAMPOS)if(document.activeElement!==$(id))$(id).value=cfg[CAMPOS[id]]||cfg[CAMPOS[id]]===0?fmt(cfg[CAMPOS[id]]):'';
   $('a_ruta').value=cfg.ruta;
@@ -565,11 +644,12 @@ document.addEventListener('input',e=>{
 
 /* ================= GENERAL ================= */
 let vista='Inicio';
-function ver(n){vista=n;for(const v of ['Inicio','Pagar','Ajustes']){$('v'+v).hidden=v!==n;$('n'+v).classList.toggle('on',v===n)}
+function ver(n){vista=n;for(const v of ['Inicio','Pagar','Cambios','Ajustes']){$('v'+v).hidden=v!==n;$('n'+v).classList.toggle('on',v===n)}
   if(n==='Pagar'){saldosEditados=false;llenarSaldos()}
+  if(n==='Cambios'){selC=null;const t=saldosMios().bs;if(!$('cmonto').value&&cmodo==='bs'&&t>0)$('cmonto').value=fmt(t)}
   refrescar();window.scrollTo(0,0);if(n==='Pagar'&&!$('pmonto').value)$('pmonto').focus()}
-for(const v of ['Inicio','Pagar','Ajustes'])$('n'+v).onclick=()=>ver(v);
-function refrescar(){pintarTasas();pintarAjustes();if(vista==='Inicio')verInicio();if(vista==='Pagar'){llenarSaldos();calcPago()}}
+for(const v of ['Inicio','Pagar','Cambios','Ajustes'])$('n'+v).onclick=()=>ver(v);
+function refrescar(){pintarTasas();pintarAjustes();if(vista==='Inicio')verInicio();if(vista==='Pagar'){llenarSaldos();calcPago()}if(vista==='Cambios')calcCambio()}
 $('hAct').onclick=cargarTasas;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-cfg.ts>3e5)cargarTasas()});
 setInterval(()=>{if(!document.hidden)pintarTasas()},6e4);
