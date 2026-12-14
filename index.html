@@ -231,6 +231,7 @@ details[open]>summary{margin-bottom:6px}
 <button type="button" id="exp">Guardar respaldo</button> <button type="button" id="imp">Restaurar</button>
 <input type="file" id="arch" accept=".json,application/json" hidden>
 </div>
+<p class="small"><b>Versión 8</b> (14-dic-2026). Si no ves este número, el teléfono aún tiene la versión vieja.</p>
 <p class="small">Tasas de referencia: DolarApi (BCV y paralelo) y CriptoYa (P2P). El precio final depende del anuncio que tomes. En P2P libera tus USDT solo cuando veas el dinero en tu banco.</p>
 </section>
 </main>
@@ -916,7 +917,12 @@ function refrescar(){pintarTasas();pintarAjustes();pintarSync();if(vista==='Inic
 $('hAct').onclick=cargarTasas;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(Date.now()-cfg.ts>3e5)cargarTasas();if(cfg.sync&&tokenOk()&&Date.now()-(cfg.syncUlt||0)>12e4)sincronizar(false)});
 setInterval(()=>{if(!document.hidden){pintarTasas();pintarSync()}},6e4);
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+  const habia=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{});
+  /* cuando llega una versión nueva, se recarga sola una vez */
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(habia&&!sessionStorage.getItem('pa_rec')){sessionStorage.setItem('pa_rec','1');location.reload()}});
+}
 refrescar();cargarTasas();cargarGIS();
 </script>
 </body>
