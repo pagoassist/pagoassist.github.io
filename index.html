@@ -66,7 +66,7 @@ summary{cursor:pointer;font-weight:600}
 <div class="tasa"><small>Paralelo</small><b id="hPar">—</b></div>
 <div class="tasa"><small id="hPlat">Binance vende</small><b id="hP2p">—</b></div>
 </div>
-<div id="estado"><span id="hEst">Cargando tasas…</span><button type="button" id="hAct">↻ Actualizar</button></div>
+<div id="estado"><span id="hEst">Cargando tasas…</span><button type="button" id="hSync" hidden></button><button type="button" id="hAct">↻ Actualizar</button></div>
 </div></header>
 
 <main>
@@ -189,8 +189,26 @@ summary{cursor:pointer;font-weight:600}
 <div class="card"><b>Pagos en efectivo</b>
 <label for="a_rec">Recargo por pagar en divisas, ej. IGTF (%)</label><input id="a_rec" inputmode="decimal">
 </div>
+<div class="card"><b>☁️ Sincronizar con Google</b>
+<p class="small">Guarda tus movimientos en tu Google Drive, en una carpeta oculta que solo esta app puede leer, para ver los mismos datos en la computadora y en el teléfono.</p>
+<div id="gcfg"><label for="a_gid">Client ID de Google</label><input id="a_gid" autocomplete="off" placeholder="123456-abc.apps.googleusercontent.com"></div>
+<p class="small" id="gest" style="margin-top:8px"></p>
+<button type="button" class="send" id="gcon">Conectar con Google</button>
+<button type="button" id="gsync" hidden>Sincronizar ahora</button> <button type="button" id="gdes" hidden>Desconectar</button>
+<p class="small">Cada dispositivo se conecta una vez. Google pide un toque en "Sincronizar" cada cierto rato para renovar el permiso; mientras tanto los cambios suben solos.</p>
+<details><summary class="small">¿Cómo consigo el Client ID? (una sola vez, gratis)</summary>
+<ol class="small">
+<li>Entra a console.cloud.google.com con tu cuenta de Google y crea un proyecto.</li>
+<li>Menú → APIs y servicios → Biblioteca → busca <b>Google Drive API</b> → Habilitar.</li>
+<li>Menú → <b>Google Auth Platform</b> → Comenzar. Nombre: PagoAssist, tu correo, público <b>Externo</b>.</li>
+<li><b>Acceso a los datos</b> → agrega el permiso <b>.../auth/drive.appdata</b>.</li>
+<li><b>Público</b> → Usuarios de prueba → agrega tu correo y el de quien use la app.</li>
+<li><b>Clientes</b> → Crear cliente → Aplicación web → en "Orígenes autorizados de JavaScript" pon <b>https://pagoassist.github.io</b> (sin barra al final).</li>
+<li>Copia el ID de cliente y pégalo arriba, o en el archivo <b>config.js</b> de GitHub para que valga en todos tus dispositivos.</li>
+</ol><p class="small">Los nombres de los menús pueden variar un poco. Más detalle en SINCRONIZAR.md.</p></details>
+</div>
 <div class="card"><b>Respaldo</b>
-<p class="small">Tus movimientos se guardan solo en este teléfono. Si borras los datos de Chrome o cambias de teléfono se pierden. Guarda un respaldo de vez en cuando.</p>
+<p class="small">Tus movimientos se guardan en este dispositivo y, si conectaste Google, también en tu Drive. Sin Google, si borras los datos de Chrome o cambias de teléfono se pierden. Guarda un respaldo de vez en cuando.</p>
 <button type="button" id="exp">Guardar respaldo</button> <button type="button" id="imp">Restaurar</button>
 <input type="file" id="arch" accept=".json,application/json" hidden>
 </div>
@@ -206,6 +224,7 @@ summary{cursor:pointer;font-weight:600}
 </nav>
 <div id="toast" role="status" hidden></div>
 
+<script src="config.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
@@ -233,9 +252,21 @@ const dinero=(n,m)=>m==='bs'?'Bs '+fmt(n):m==='cash'?'$'+fmt(n):fmt(n)+' '+m.toU
 function aviso(t){const e=$('toast');e.textContent=t;e.hidden=false;clearTimeout(aviso.h);aviso.h=setTimeout(()=>e.hidden=true,2800)}
 
 let cfg=Object.assign({bcv:0,par:0,p2p:0,plat:'Binance',plats:[],ts:0,fallo:'',com:0,ruta:'ron',ronfee:1,min:50,rec:0,umbral:3,comDir:1.5,conv:0,compra:0,comprasPlats:[],platCompra:'Binance',compraManual:false},store.get('cfg')||{});
-const guardarCfg=()=>store.set('cfg',cfg);
+const SYNC_CFG=['com','ruta','ronfee','min','rec','umbral','comDir'];
+const ajustesSync=()=>Object.fromEntries(SYNC_CFG.map(k=>[k,cfg[k]]));
+let ajSnap=JSON.stringify(ajustesSync());
+const guardarCfg=()=>{const j=JSON.stringify(ajustesSync());if(j!==ajSnap){ajSnap=j;cfg.ajTs=Date.now();programarSync()}store.set('cfg',cfg)};
 let movs=store.get('movs');if(!Array.isArray(movs))movs=[];
-const guardarMovs=()=>store.set('movs',movs);
+let borrados=store.get('borrados');if(!borrados||typeof borrados!=='object'||Array.isArray(borrados))borrados={};
+/* cada movimiento lleva su hora de modificación (mod) y lo borrado queda anotado, para poder unir dos dispositivos */
+let snap=new Map();
+const armarSnap=()=>{snap=new Map(movs.map(v=>[v.id,JSON.stringify({...v,mod:0})]))};armarSnap();
+function guardarMovs(){
+  const ahora=Date.now(),vivos=new Set();
+  for(const v of movs){vivos.add(v.id);const j=JSON.stringify({...v,mod:0});if(snap.get(v.id)!==j){v.mod=ahora;snap.set(v.id,j)}}
+  for(const id of [...snap.keys()])if(!vivos.has(id)){borrados[id]=ahora;snap.delete(id)}
+  store.set('movs',movs);store.set('borrados',borrados);programarSync();
+}
 const tasaRef=ref=>ref==='bcv'?cfg.bcv:(cfg.par||cfg.p2p);
 
 /* ================= TASAS ================= */
@@ -687,6 +718,127 @@ document.addEventListener('input',e=>{
   try{el.setSelectionRange(p,p)}catch(x){}
 },true);
 
+/* ================= SINCRONIZAR CON GOOGLE DRIVE ================= */
+const clienteId=()=>(window.GOOGLE_CLIENT_ID||cfg.gid||'').trim();
+const ARCH='pagoassist.json';
+const sync={token:'',exp:0,ocupado:false,estado:'',h:null,cliente:null,espera:null};
+const tokenOk=()=>sync.token&&Date.now()<sync.exp-60000;
+const modDe=v=>v.mod||v.id||0;
+const movBien=v=>v&&typeof v==='object'&&Number.isFinite(v.id)&&['in','out','chg'].includes(v.tipo)&&/^\d{4}-\d\d-\d\d$/.test(v.fecha)&&v.mon in CUENTAS&&v.monto>0&&(v.tipo!=='chg'||(v.mon2 in CUENTAS&&v.monto2>0));
+const canon=d=>JSON.stringify([[...d.movs].sort((a,b)=>a.id-b.id).map(v=>JSON.stringify(v,Object.keys(v).sort())),Object.entries(d.borrados).sort(),d.ajustes||null,d.ajTs||0]);
+/* Une dos copias: gana la modificación más reciente de cada movimiento; lo borrado después de su última edición se queda borrado */
+function fusionar(L,R){
+  const bor={};for(const o of [L.borrados,R.borrados])for(const k in (o||{}))bor[k]=Math.max(bor[k]||0,Number(o[k])||0);
+  const m=new Map();for(const v of [...L.movs,...R.movs.filter(movBien)]){const o=m.get(v.id);if(!o||modDe(v)>modDe(o))m.set(v.id,v)}
+  const movs=[...m.values()].filter(v=>!(bor[v.id]>modDe(v)));
+  const a=(L.ajTs||0)>=(R.ajTs||0)?L:R;
+  return {movs,borrados:bor,ajustes:a.ajustes||L.ajustes,ajTs:a.ajTs||0};
+}
+function aplicarAjustes(M){
+  const a=M.ajustes;if(!a||typeof a!=='object')return;
+  for(const k of SYNC_CFG){if(!(k in a))continue;
+    if(k==='ruta'){if(a.ruta==='ron'||a.ruta==='usdc')cfg.ruta=a.ruta}
+    else if(Number.isFinite(a[k])&&a[k]>=0&&a[k]<(k==='min'||k==='umbral'?1e9:50))cfg[k]=a[k]}
+  cfg.ajTs=M.ajTs;ajSnap=JSON.stringify(ajustesSync());
+}
+
+async function drive(url,opts={}){
+  const c=new AbortController(),h=setTimeout(()=>c.abort(),20000);
+  try{
+    const r=await fetch(url,{...opts,signal:c.signal,headers:{Authorization:'Bearer '+sync.token,...(opts.headers||{})}});
+    if(!r.ok){const e=new Error(r.status===401?'el permiso venció, toca de nuevo':r.status===403?'Google rechazó el acceso (¿está habilitada la Drive API?)':'Drive respondió '+r.status);e.status=r.status;throw e}
+    return r;
+  }catch(e){if(e.name==='AbortError')throw new Error('Google tardó demasiado');throw e}finally{clearTimeout(h)}
+}
+async function leerRemoto(){
+  const q=encodeURIComponent(`name='${ARCH}'`);
+  const l=await (await drive(`https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id)`)).json();
+  const id=l.files?.[0]?.id;if(!id)return {id:null,datos:null};
+  const d=await (await drive(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`)).json();
+  return {id,datos:d};
+}
+async function escribirRemoto(id,datos){
+  const cuerpo=JSON.stringify(datos);
+  if(id){await drive(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:cuerpo});return id}
+  const lim='pagoassist'+Date.now();
+  const body=`--${lim}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({name:ARCH,parents:['appDataFolder']})}\r\n--${lim}\r\nContent-Type: application/json\r\n\r\n${cuerpo}\r\n--${lim}--`;
+  const r=await drive('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':`multipart/related; boundary=${lim}`},body});
+  return (await r.json()).id;
+}
+
+/* Token de Google: solo se puede pedir con un toque del usuario, por eso el cliente se prepara antes */
+function iniciarCliente(){
+  if(sync.cliente||!window.google?.accounts?.oauth2||!clienteId())return;
+  sync.cliente=google.accounts.oauth2.initTokenClient({client_id:clienteId(),scope:'https://www.googleapis.com/auth/drive.appdata',
+    callback:r=>{const e=sync.espera;sync.espera=null;if(!e)return;
+      if(r.error||!r.access_token)e.mal(new Error(r.error_description||r.error||'no diste el permiso'));
+      else{sync.token=r.access_token;sync.exp=Date.now()+(Number(r.expires_in)||3600)*1000;e.ok()}},
+    error_callback:x=>{const e=sync.espera;sync.espera=null;if(e)e.mal(new Error(x?.type==='popup_closed'?'cerraste la ventana de Google':x?.type==='popup_failed_to_open'?'el navegador bloqueó la ventana de Google':'no se pudo abrir Google'))}});
+}
+function cargarGIS(){
+  if(!clienteId())return;
+  if(window.google?.accounts?.oauth2){iniciarCliente();return}
+  if(document.getElementById('gis')||!navigator.onLine)return;
+  const sc=document.createElement('script');sc.id='gis';sc.src='https://accounts.google.com/gsi/client';sc.async=true;sc.onload=iniciarCliente;sc.onerror=()=>sc.remove();document.head.append(sc);
+}
+function pedirToken(){
+  return new Promise((ok,mal)=>{
+    if(!sync.cliente){cargarGIS();mal(new Error(navigator.onLine?'Google todavía está cargando: espera un momento y vuelve a tocar':'no hay conexión'));return}
+    sync.espera={ok,mal};sync.cliente.requestAccessToken({prompt:''});
+  });
+}
+
+async function ciclo(){
+  const {id,datos}=await leerRemoto();
+  const L={movs,borrados,ajustes:ajustesSync(),ajTs:cfg.ajTs||0};
+  const R=datos&&typeof datos==='object'?{movs:Array.isArray(datos.movs)?datos.movs:[],borrados:datos.borrados&&typeof datos.borrados==='object'&&!Array.isArray(datos.borrados)?datos.borrados:{},ajustes:datos.ajustes,ajTs:Number(datos.ajTs)||0}:{movs:[],borrados:{},ajustes:null,ajTs:0};
+  if(!cfg.syncUlt&&R.movs.length&&movs.length&&!confirm(`Este dispositivo ya tiene ${movs.length} movimientos y en Google hay ${R.movs.length}. Se van a unir los dos. Si los de aquí son de prueba, cancela, bórralos y conecta otra vez. ¿Unirlos?`))throw new Error('cancelaste la unión de datos');
+  const M=fusionar(L,R),cL=canon(M)!==canon(L),cR=canon(M)!==canon(R);
+  if(cL){movs=M.movs;borrados=M.borrados;aplicarAjustes(M);armarSnap();store.set('movs',movs);store.set('borrados',borrados);store.set('cfg',cfg);refrescar();aviso('Datos actualizados desde Google')}
+  if(cR||!id)await escribirRemoto(id,{v:1,movs:M.movs,borrados:M.borrados,ajustes:M.ajustes,ajTs:M.ajTs});
+}
+async function sincronizar(manual){
+  if(sync.ocupado||!cfg.sync)return;
+  if(!navigator.onLine){sync.estado='Sin conexión: se sincroniza después';pintarSync();return}
+  sync.ocupado=true;pintarSync();
+  try{
+    if(!tokenOk()){
+      if(!manual){sync.estado='Toca para sincronizar';return}
+      await pedirToken();
+    }
+    await ciclo();
+    cfg.syncUlt=Date.now();store.set('cfg',cfg);sync.estado='';
+    if(manual)aviso('Sincronizado');
+  }catch(e){
+    if(e.status===401){sync.token='';sync.exp=0}
+    sync.estado=manual?'No se pudo sincronizar':'Pendiente';
+    if(manual)aviso('No se pudo sincronizar: '+(e.message||'error'));
+  }finally{sync.ocupado=false;pintarSync()}
+}
+function programarSync(){if(!cfg.sync)return;clearTimeout(sync.h);sync.h=setTimeout(()=>sincronizar(false),2500)}
+function pintarSync(){
+  const on=!!cfg.sync,ok=tokenOk(),hay=!!clienteId();
+  $('hSync').hidden=!on;
+  $('hSync').textContent='☁️ '+(sync.ocupado?'Sincronizando…':sync.estado||(!ok?'Toca para sincronizar':cfg.syncUlt?'Sincronizado '+hace(cfg.syncUlt):'Conectado'));
+  $('gcfg').hidden=!!window.GOOGLE_CLIENT_ID;
+  if(document.activeElement!==$('a_gid'))$('a_gid').value=cfg.gid||'';
+  $('gcon').hidden=on;$('gsync').hidden=!on;$('gdes').hidden=!on;
+  $('gest').textContent=!hay?'Falta el Client ID de Google. Mira abajo cómo conseguirlo.':!on?'No conectado.':sync.ocupado?'Sincronizando…':ok?`Conectado. Última sincronización: ${hace(cfg.syncUlt)}.`:`Conectado. Toca "Sincronizar ahora" para renovar el permiso. Última sincronización: ${hace(cfg.syncUlt)}.`;
+}
+$('a_gid').oninput=()=>{cfg.gid=$('a_gid').value.trim();sync.cliente=null;store.set('cfg',cfg);cargarGIS();pintarSync()};
+$('gcon').onclick=()=>{
+  if(!clienteId()){aviso('Primero pega el Client ID de Google');return}
+  cfg.sync=true;store.set('cfg',cfg);
+  sincronizar(true).then(()=>{if(!cfg.syncUlt){cfg.sync=false;store.set('cfg',cfg)}pintarSync()});
+};
+$('gsync').onclick=$('hSync').onclick=()=>sincronizar(true);
+$('gdes').onclick=()=>{
+  if(!confirm('¿Desconectar Google? Tus datos se quedan en este dispositivo y en tu Drive, pero dejan de sincronizarse.'))return;
+  try{if(tokenOk()&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(sync.token)}catch(e){}
+  sync.token='';sync.exp=0;sync.estado='';cfg.sync=false;cfg.syncUlt=0;store.set('cfg',cfg);pintarSync();
+};
+window.addEventListener('online',()=>programarSync());
+
 /* ================= GENERAL ================= */
 let vista='Inicio';
 function ver(n){vista=n;for(const v of ['Inicio','Pagar','Cambios','Ajustes']){$('v'+v).hidden=v!==n;$('n'+v).classList.toggle('on',v===n)}
@@ -694,12 +846,12 @@ function ver(n){vista=n;for(const v of ['Inicio','Pagar','Cambios','Ajustes']){$
   if(n==='Cambios'){selC=null;const t=saldosMios().bs;if(!$('cmonto').value&&cmodo==='bs'&&t>0)$('cmonto').value=fmt(t)}
   refrescar();window.scrollTo(0,0);if(n==='Pagar'&&!$('pmonto').value)$('pmonto').focus()}
 for(const v of ['Inicio','Pagar','Cambios','Ajustes'])$('n'+v).onclick=()=>ver(v);
-function refrescar(){pintarTasas();pintarAjustes();if(vista==='Inicio')verInicio();if(vista==='Pagar'){llenarSaldos();calcPago()}if(vista==='Cambios')calcCambio()}
+function refrescar(){pintarTasas();pintarAjustes();pintarSync();if(vista==='Inicio')verInicio();if(vista==='Pagar'){llenarSaldos();calcPago()}if(vista==='Cambios')calcCambio()}
 $('hAct').onclick=cargarTasas;
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-cfg.ts>3e5)cargarTasas()});
-setInterval(()=>{if(!document.hidden)pintarTasas()},6e4);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(Date.now()-cfg.ts>3e5)cargarTasas();if(cfg.sync&&tokenOk()&&Date.now()-(cfg.syncUlt||0)>12e4)sincronizar(false)});
+setInterval(()=>{if(!document.hidden){pintarTasas();pintarSync()}},6e4);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
-refrescar();cargarTasas();
+refrescar();cargarTasas();cargarGIS();
 </script>
 </body>
 </html>

@@ -7,7 +7,7 @@ App para manejar bolívares, dólares en efectivo, USDT en Binance y USDC en Ron
 - **Ajustes:** tasas, comisiones, Ronin y respaldo.
 
 Tasas de referencia: [DolarApi](https://ve.dolarapi.com) y [CriptoYa](https://criptoya.com).
-Los datos se guardan solo en el teléfono.
+Los datos se guardan en el dispositivo. Opcionalmente se sincronizan con tu Google Drive (ver `SINCRONIZAR.md`).
 
 ## Publicar en GitHub Pages
 1. Sube todos los archivos a un repositorio público.
