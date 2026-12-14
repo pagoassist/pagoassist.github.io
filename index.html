@@ -92,10 +92,14 @@ summary{cursor:pointer;font-weight:600}
 
 <form id="mf" class="card" hidden>
 <b id="mtit"></b>
+<div id="zcalc"><div class="chips" id="cpre"></div>
+<div id="zvia"><label for="mvia">Cómo lo compraste</label><select id="mvia"><option value="p2p">P2P</option><option value="dir">Directo en Binance (Convertir)</option></select></div>
+<label style="color:var(--txt)"><input type="checkbox" id="mauto" checked>Calcular automáticamente</label></div>
 <label for="mmon" id="lmon">Cuenta</label><select id="mmon"></select>
-<label for="mmonto">Monto</label><input id="mmonto" inputmode="decimal">
+<label for="mmonto" id="lmonto">Monto</label><input id="mmonto" inputmode="decimal">
 <div id="hacia"><label for="mmon2">Entra a</label><select id="mmon2"></select>
-<label for="mmonto2">Cuánto recibiste</label><input id="mmonto2" inputmode="decimal"></div>
+<label for="mmonto2" id="lmonto2">Cuánto recibiste</label><input id="mmonto2" inputmode="decimal">
+<div id="minfo" hidden style="margin-top:10px;padding:8px 10px;border:1px solid var(--acc);border-radius:10px;font-size:14px"></div></div>
 <label><input type="checkbox" id="mhoy" checked>Fue hoy</label>
 <input type="date" id="mfecha" aria-label="Fecha" hidden>
 <div id="ztasa"><label for="mref">Te pagaron a tasa</label><select id="mref"><option value="par">Paralelo / negro</option><option value="bcv">BCV</option></select>
@@ -361,25 +365,66 @@ async function sugerirTasa(){
 }
 function abrir(t,v){
   tipo=t;editId=v?v.id:null;tasaManual=!!v;$('mf').reset();$('mf').hidden=false;$('merr').textContent='';
-  $('mtit').textContent=(v?'Editar ':'')+{in:'ingreso',out:'gasto',chg:'cambio entre cuentas (ej. vendí USDT)'}[t];
+  $('mtit').textContent=(v?'Editar ':'')+{in:'ingreso',out:'gasto',chg:'cambio entre cuentas'}[t];
   $('lmon').textContent=t==='chg'?'Sale de':'Cuenta';
   $('hacia').hidden=t!=='chg';$('mfecha').max=hoyLocal();
-  $('mmon').value=v?v.mon:t==='chg'?'usdt':'bs';$('mmon2').value=v?.mon2||'bs';
+  $('mmon').value=v?v.mon:'bs';$('mmon2').value=v?.mon2||(t==='chg'?'usdt':'bs');
   $('mmonto').value=v?fmt(v.monto):'';$('mmonto2').value=v?.monto2?fmt(v.monto2):'';$('mnota').value=v?.nota||'';
   const hoy=!v||v.fecha===hoyLocal();$('mhoy').checked=hoy;$('mfecha').hidden=hoy;$('mfecha').value=v?v.fecha:hoyLocal();
   if(v?.ref)$('mref').value=v.ref;$('mtasa').value=v?.tasa?fmt(v.tasa):'';
-  formTasa();sugerirCambio();
-  $('mf').scrollIntoView({block:'start',behavior:'smooth'});$('mmonto').focus({preventScroll:true});
+  $('zcalc').hidden=t!=='chg';$('mauto').checked=!v;$('mvia').value=cfg.conv>0?'dir':'p2p';chgSrc='mmonto2';
+  $('lmonto').textContent='Monto';$('lmonto2').textContent='Cuánto recibiste';$('minfo').hidden=true;
+  formTasa();autoCambio();
+  $('mf').scrollIntoView({block:'start',behavior:'smooth'});(t==='chg'&&!v?$('mmonto2'):$('mmonto')).focus({preventScroll:true});
 }
-function sugerirCambio(){
-  const m=$('mmon').value,m2=$('mmon2').value,n=num($('mmonto').value);let s='';
-  if(tipo==='chg'&&n>0){if(m!=='bs'&&m2==='bs'&&cfg.p2p)s=fmt(n*cfg.p2p*(1-cfg.com/100));
-    else if(m==='usdc'&&m2==='usdt')s=fmt(n*(1-cfg.ronfee/100));else if(m==='bs'&&m2!=='bs'&&cfg.p2p)s=fmt(n/cfg.p2p)}
-  $('mmonto2').placeholder=s?'Aprox. '+s:'';
+/* Cambio entre cuentas: calcula solo cuánto pagas y qué comisión te quitan */
+const esUsd=m=>m==='usdt'||m==='usdc';
+let chgSrc='mmonto2';
+function modoCambio(){const a=$('mmon').value,b=$('mmon2').value;return a==='bs'&&esUsd(b)?'compra':esUsd(a)&&b==='bs'?'venta':a==='usdc'&&b==='usdt'?'ronin':'otro'}
+function presetChips(){
+  const m=modoCambio();
+  $('cpre').replaceChildren(...[['compra','Compré USDT con Bs','bs','usdt','mmonto2'],['venta','Vendí USDT por Bs','usdt','bs','mmonto'],['ronin','Pasé USDC a USDT','usdc','usdt','mmonto']].map(([id,t,a,b,f])=>{
+    const x=boton(t,()=>{$('mmon').value=a;$('mmon2').value=b;$('mmonto').value='';$('mmonto2').value='';chgSrc=f;autoCambio();$(f).focus()});
+    if(m===id)x.classList.add('on');return x}));
+}
+function autoCambio(src){
+  if(tipo!=='chg')return;
+  if(src)chgSrc=src;
+  const modo=modoCambio(),m1=$('mmon').value,m2=$('mmon2').value,info=$('minfo');
+  const N=m=>m==='usdc'?'USDC':'USDT';
+  $('zvia').hidden=modo!=='compra';
+  const et={compra:['Bs que pagas',`${N(m2)} que quieres recibir`],venta:[`${N(m1)} que vendes`,'Bs que recibes'],ronin:['USDC que pasas','USDT que te llegan'],otro:['Monto','Cuánto recibiste']}[modo];
+  $('lmonto').textContent=et[0];$('lmonto2').textContent=et[1];
+  presetChips();info.hidden=true;
+  if(!$('mauto').checked||modo==='otro')return;
+  const otro=chgSrc==='mmonto'?'mmonto2':'mmonto',n=num($(chgSrc).value);
+  if(!(n>0)){$(otro).value='';return}
+  let P=1,c=0,dir=false;
+  if(modo==='compra'){dir=$('mvia').value==='dir';P=dir&&cfg.conv>0?cfg.conv:cfg.compra;c=dir?cfg.comDir/100:0}
+  else if(modo==='venta'){P=cfg.p2p;c=cfg.com/100}
+  else c=cfg.ronfee/100;
+  if(!(P>0)){$(otro).value='';info.hidden=false;info.textContent='Falta el precio. Escríbelo en la pestaña Cambios o en Ajustes.';return}
+  let a=num($('mmonto').value),b=num($('mmonto2').value);
+  if(modo==='compra'){if(chgSrc==='mmonto')b=a*(1-c)/P;else a=b*P/(1-c)}
+  else if(modo==='venta'){if(chgSrc==='mmonto')b=a*P*(1-c);else a=b/(P*(1-c))}
+  else{if(chgSrc==='mmonto')b=a*(1-c);else a=b/(1-c)}
+  $(otro).value=fmt(otro==='mmonto'?a:b);
+  let h;
+  if(modo==='compra'){const bs=a,u=b,com=bs*c;
+    h=`Pagas <b>Bs ${fmt(bs)}</b> por <b>${fmt(u)} ${N(m2)}</b> (a Bs ${fmt(bs/u)} por $).<br>`+(c>0?`Comisión: <b>Bs ${fmt(com)}</b> (≈ $${fmt(com/P)}) = <b>Bs ${fmt(com/u)} por cada $1</b>.`:'Sin comisión: el costo va en el precio.');
+    if(dir&&cfg.compra>0){const d=bs-u*cfg.compra;h+=`<br>Frente a P2P a Bs ${fmt(cfg.compra)}: ${Math.abs(d)<0.005?'igual':d>0?`pagas Bs ${fmt(d)} más`:`pagas Bs ${fmt(-d)} menos`}.`}
+    if(dir&&!(cfg.conv>0))h+='<br>No tienes el precio de Convertir: usé el del P2P. Escríbelo en Cambios.'}
+  else if(modo==='venta'){const u=a,bs=b,com=u*P*c;
+    h=`Recibes <b>Bs ${fmt(bs)}</b> por <b>${fmt(u)} ${N(m1)}</b> (a Bs ${fmt(P)} por $ antes de comisión).<br>`+(c>0?`Comisión: <b>Bs ${fmt(com)}</b> (≈ $${fmt(com/P)}) = <b>Bs ${fmt(P*c)} por cada $1</b>.`:'Sin comisión (la de venta se pone en Ajustes).')}
+  else h=`Te llegan <b>${fmt(b)} USDT</b> por ${fmt(a)} USDC. Costo del pase: ${fmt(a-b)} (${fmt(c*100)} %).`;
+  info.innerHTML=h;info.hidden=false;
 }
 $('bIn').onclick=()=>abrir('in');$('bOut').onclick=()=>abrir('out');$('bChg').onclick=()=>abrir('chg');
 $('mcancel').onclick=()=>{$('mf').hidden=true;editId=null};
-$('mmon').onchange=()=>{formTasa();sugerirCambio()};$('mmon2').onchange=sugerirCambio;$('mmonto').oninput=sugerirCambio;
+$('mmon').onchange=()=>{if($('mmon').value===$('mmon2').value)$('mmon2').value=$('mmon').value==='bs'?'usdt':'bs';formTasa();autoCambio()};
+$('mmon2').onchange=()=>{if($('mmon').value===$('mmon2').value)$('mmon').value=$('mmon2').value==='bs'?'usdt':'bs';formTasa();autoCambio()};
+$('mmonto').oninput=()=>autoCambio('mmonto');$('mmonto2').oninput=()=>autoCambio('mmonto2');
+$('mvia').onchange=()=>autoCambio();$('mauto').onchange=()=>autoCambio();
 $('mhoy').onchange=()=>{$('mfecha').hidden=$('mhoy').checked;tasaManual=false;sugerirTasa()};
 $('mfecha').onchange=$('mref').onchange=()=>{tasaManual=false;sugerirTasa()};
 $('mtasa').oninput=()=>tasaManual=true;
