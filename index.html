@@ -28,7 +28,7 @@ nav.abajo button{flex:1;max-width:130px;border:0;border-radius:0;padding:12px 2p
 nav.abajo button.on{color:var(--acc);font-weight:700;box-shadow:inset 0 3px var(--acc)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
 label{display:block;font-size:13px;color:var(--mut);margin-top:10px}
-input,select{width:100%;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--txt)}
+input,select,textarea{width:100%;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--txt)}
 input[type=checkbox]{width:auto;margin:0 6px 0 0;vertical-align:middle}
 button{font:inherit;border:1px solid var(--acc);background:transparent;color:var(--txt);border-radius:20px;padding:7px 14px;cursor:pointer}
 .send{background:var(--acc);color:#fff;border-radius:10px}
@@ -189,7 +189,16 @@ summary{cursor:pointer;font-weight:600}
 <div class="card"><b>Pagos en efectivo</b>
 <label for="a_rec">Recargo por pagar en divisas, ej. IGTF (%)</label><input id="a_rec" inputmode="decimal">
 </div>
-<div class="card"><b>☁️ Sincronizar con Google</b>
+<div class="card"><b>🔑 Sincronizar con un código</b>
+<p class="small">Sin cuentas ni servidores. En un dispositivo toca "Copiar mi código", mándatelo (WhatsApp, Telegram, notas…) y pégalo abajo en el otro. Los datos se <b>unen</b>, no se pisan, y puedes hacerlo en los dos sentidos cuando quieras.</p>
+<button type="button" class="send" id="kgen">Copiar mi código</button> <button type="button" id="kshare" hidden>Compartir…</button>
+<textarea id="kout" rows="3" readonly hidden style="margin-top:8px;font-size:12px"></textarea>
+<label for="kin">Pegar el código del otro dispositivo</label>
+<textarea id="kin" rows="3" placeholder="PA1.…" autocomplete="off" autocapitalize="off" spellcheck="false" style="font-size:12px"></textarea>
+<button type="button" id="kuse" style="margin-top:8px">Unir datos</button>
+<p class="small">El código contiene todos tus movimientos: no lo publiques y bórralo del chat después de usarlo.</p>
+</div>
+<details class="card" id="gdet"><summary><b>☁️ Sincronizar con Google (avanzado)</b></summary>
 <p class="small">Guarda tus movimientos en tu Google Drive, en una carpeta oculta que solo esta app puede leer, para ver los mismos datos en la computadora y en el teléfono.</p>
 <div id="gcfg"><label for="a_gid">Client ID de Google</label><input id="a_gid" autocomplete="off" placeholder="123456-abc.apps.googleusercontent.com"></div>
 <p class="small" id="gest" style="margin-top:8px"></p>
@@ -206,9 +215,9 @@ summary{cursor:pointer;font-weight:600}
 <li><b>Clientes</b> → Crear cliente → Aplicación web → en "Orígenes autorizados de JavaScript" pon <b>https://pagoassist.github.io</b> (sin barra al final).</li>
 <li>Copia el ID de cliente y pégalo arriba, o en el archivo <b>config.js</b> de GitHub para que valga en todos tus dispositivos.</li>
 </ol><p class="small">Los nombres de los menús pueden variar un poco. Más detalle en SINCRONIZAR.md.</p></details>
-</div>
+</details>
 <div class="card"><b>Respaldo</b>
-<p class="small">Tus movimientos se guardan en este dispositivo y, si conectaste Google, también en tu Drive. Sin Google, si borras los datos de Chrome o cambias de teléfono se pierden. Guarda un respaldo de vez en cuando.</p>
+<p class="small">Tus movimientos se guardan en este dispositivo. Para tenerlos en otro, usa el código de arriba (o Google). Si borras los datos de Chrome o cambias de teléfono se pierden. Guarda un respaldo de vez en cuando.</p>
 <button type="button" id="exp">Guardar respaldo</button> <button type="button" id="imp">Restaurar</button>
 <input type="file" id="arch" accept=".json,application/json" hidden>
 </div>
@@ -838,6 +847,53 @@ $('gdes').onclick=()=>{
   sync.token='';sync.exp=0;sync.estado='';cfg.sync=false;cfg.syncUlt=0;store.set('cfg',cfg);pintarSync();
 };
 window.addEventListener('online',()=>programarSync());
+
+
+/* ================= SINCRONIZAR CON UN CÓDIGO ================= */
+const b64u=u=>{let t='';for(let i=0;i<u.length;i+=0x8000)t+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(t).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const deb64u=t=>{t=t.replace(/-/g,'+').replace(/_/g,'/');while(t.length%4)t+='=';const r=atob(t),u=new Uint8Array(r.length);for(let i=0;i<r.length;i++)u[i]=r.charCodeAt(i);return u};
+const pasar=async(u,ts)=>new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(ts)).arrayBuffer());
+async function generarCodigo(){
+  const u=new TextEncoder().encode(JSON.stringify({v:1,movs,borrados,ajustes:ajustesSync(),ajTs:cfg.ajTs||0}));
+  if(window.CompressionStream)return 'PA1.'+b64u(await pasar(u,new CompressionStream('deflate-raw')));
+  return 'PA0.'+b64u(u);
+}
+async function leerCodigo(t){
+  const m=String(t).replace(/\s+/g,'').match(/PA([01])\.([A-Za-z0-9_-]+)/);
+  if(!m)throw new Error('ese texto no es un código de PagoAssist');
+  let u=deb64u(m[2]);
+  if(m[1]==='1'){if(!window.DecompressionStream)throw new Error('este navegador no puede leer el código; actualiza Chrome o Safari');u=await pasar(u,new DecompressionStream('deflate-raw'))}
+  const d=JSON.parse(new TextDecoder().decode(u));
+  if(!d||!Array.isArray(d.movs))throw new Error('código incompleto');
+  const b={};if(d.borrados&&typeof d.borrados==='object'&&!Array.isArray(d.borrados))for(const k in d.borrados)if(Number.isFinite(Number(d.borrados[k])))b[k]=Number(d.borrados[k]);
+  return {movs:d.movs.filter(movBien),borrados:b,ajustes:d.ajustes&&typeof d.ajustes==='object'?d.ajustes:null,ajTs:Number(d.ajTs)||0};
+}
+let ultimoCodigo='';
+$('kgen').onclick=async()=>{
+  try{
+    ultimoCodigo=await generarCodigo();
+    const o=$('kout');o.value=ultimoCodigo;o.hidden=false;
+    $('kshare').hidden=!navigator.share;
+    let ok=false;try{await navigator.clipboard.writeText(ultimoCodigo);ok=true}catch(e){}
+    if(!ok){o.focus();o.select()}
+    aviso(ok?`Código copiado (${movs.length} movimientos). Pégalo en el otro dispositivo`:'Mantén pulsado el texto de abajo y copia');
+  }catch(e){aviso('No se pudo crear el código')}
+};
+$('kshare').onclick=()=>{if(ultimoCodigo)navigator.share({text:ultimoCodigo}).catch(()=>{})};
+$('kuse').onclick=async()=>{
+  if(!$('kin').value.trim()){aviso('Pega primero el código');return}
+  try{
+    const R=await leerCodigo($('kin').value);
+    const L={movs,borrados,ajustes:ajustesSync(),ajTs:cfg.ajTs||0};
+    const M=fusionar(L,R);
+    if(canon(M)===canon(L)){aviso('Ya tienes todos esos datos');$('kin').value='';return}
+    if(!confirm(`Aquí hay ${movs.length} movimientos y el código trae ${R.movs.length}. Se van a unir y quedarán ${M.movs.length}. ¿Unir?`))return;
+    movs=M.movs;borrados=M.borrados;aplicarAjustes(M);armarSnap();
+    store.set('movs',movs);store.set('borrados',borrados);store.set('cfg',cfg);
+    $('kin').value='';refrescar();programarSync();aviso(`Listo: ahora tienes ${movs.length} movimientos`);
+  }catch(e){aviso(e instanceof SyntaxError||e.name==='InvalidStateError'||e.name==='TypeError'?'El código está incompleto o dañado: cópialo de nuevo':'No se pudo: '+e.message)}
+};
+if(cfg.sync||clienteId())$('gdet').open=true;
 
 /* ================= GENERAL ================= */
 let vista='Inicio';
