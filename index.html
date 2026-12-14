@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0f6b4f">
+<title>PagoAssist</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#eef2f0;--card:#fff;--txt:#14201b;--mut:#5d6b65;--acc:#0f6b4f;--line:#d6dedb;--up:#138a3e;--down:#c62828}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1513;--card:#1a2320;--txt:#e8efec;--mut:#9aaba4;--acc:#2fa47c;--line:#2c3935;--up:#4cd07d;--down:#ff6b6b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.45 system-ui,sans-serif}
+header{position:sticky;top:0;z-index:2;background:#0f6b4f;color:#fff;padding:10px 12px 8px}
+.in{max-width:520px;margin:0 auto}
+h1{font-size:18px;margin:0}
+.tasas{display:flex;gap:6px;margin-top:6px}
+.tasa{flex:1;background:rgba(255,255,255,.15);border-radius:10px;padding:4px 8px;min-width:0}
+.tasa small{display:block;font-size:11px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tasa b{font-size:15px}
+#estado{font-size:12px;opacity:.95;margin-top:5px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+#estado button{color:#fff;border-color:rgba(255,255,255,.6);padding:2px 10px;font-size:12px}
+main{max-width:520px;margin:0 auto;padding:12px 12px 96px}
+nav.abajo{position:fixed;left:0;right:0;bottom:0;z-index:2;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center}
+nav.abajo button{flex:1;max-width:173px;border:0;border-radius:0;padding:12px 4px;color:var(--mut)}
+nav.abajo button.on{color:var(--acc);font-weight:700;box-shadow:inset 0 3px var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+label{display:block;font-size:13px;color:var(--mut);margin-top:10px}
+input,select{width:100%;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--txt)}
+input[type=checkbox]{width:auto;margin:0 6px 0 0;vertical-align:middle}
+button{font:inherit;border:1px solid var(--acc);background:transparent;color:var(--txt);border-radius:20px;padding:7px 14px;cursor:pointer}
+.send{background:var(--acc);color:#fff;border-radius:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chips button{padding:4px 11px;font-size:14px}
+.chips button.on{background:var(--acc);color:#fff}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.tres{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px}
+.small{font-size:13px;color:var(--mut)}
+.big{font-size:28px;font-weight:700;line-height:1.2}
+.up{color:var(--up)}.down{color:var(--down)}
+.row{display:flex;justify-content:space-between;gap:10px;padding:2px 0}
+.row>:last-child{text-align:right}
+.x{border:0;padding:0 8px 0 0;color:var(--mut);font-size:13px;text-decoration:underline}
+.res{border:2px solid var(--acc)}
+.res ol{margin:6px 0;padding-left:22px}.res li{margin:4px 0}
+.t{font-size:18px}
+.op{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;border-radius:10px;margin-top:6px;padding:8px 10px;border-color:var(--line)}
+.op.sel{border:2px solid var(--acc)}
+.op.no{opacity:.55}
+.op span:last-child{text-align:right;white-space:nowrap}
+h2{font-size:15px;margin:16px 0 8px;color:var(--mut)}
+summary{cursor:pointer;font-weight:600}
+[hidden]{display:none!important}
+#toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:#14201b;color:#fff;padding:9px 16px;border-radius:20px;z-index:3;max-width:90%}
+</style>
+</head>
+<body>
+<header><div class="in">
+<h1>💱 PagoAssist</h1>
+<div class="tasas">
+<div class="tasa"><small>BCV</small><b id="hBcv">—</b></div>
+<div class="tasa"><small>Paralelo</small><b id="hPar">—</b></div>
+<div class="tasa"><small id="hPlat">Binance vende</small><b id="hP2p">—</b></div>
+</div>
+<div id="estado"><span id="hEst">Cargando tasas…</span><button type="button" id="hAct">↻ Actualizar</button></div>
+</div></header>
+
+<main>
+<!-- ================= INICIO ================= -->
+<section id="vInicio">
+<div class="card" id="saldo"></div>
+
+<div class="card" id="inicial" hidden>
+<b>Empieza anotando lo que tienes hoy</b>
+<p class="small">Solo una vez. Después anota cada ingreso y gasto, o regístralos desde Pagar.</p>
+<div class="dos">
+<div><label for="i_bs">Bolívares</label><input id="i_bs" inputmode="decimal" placeholder="0"></div>
+<div><label for="i_cash">Dólares en efectivo</label><input id="i_cash" inputmode="decimal" placeholder="0"></div>
+<div><label for="i_usdt">USDT en Binance</label><input id="i_usdt" inputmode="decimal" placeholder="0"></div>
+<div><label for="i_usdc">USDC en Ronin</label><input id="i_usdc" inputmode="decimal" placeholder="0"></div>
+</div>
+<p class="small">Los bolívares se toman a la tasa paralela de hoy para medir cuánto se devalúan.</p>
+<button type="button" class="send" id="ibtn">Guardar mis saldos</button>
+<p class="small down" id="ierr"></p>
+</div>
+
+<div class="tres"><button type="button" id="bIn">＋ Ingreso</button><button type="button" id="bOut">− Gasto</button><button type="button" id="bChg">⇄ Cambio</button></div>
+
+<form id="mf" class="card" hidden>
+<b id="mtit"></b>
+<label for="mmon" id="lmon">Cuenta</label><select id="mmon"></select>
+<label for="mmonto">Monto</label><input id="mmonto" inputmode="decimal">
+<div id="hacia"><label for="mmon2">Entra a</label><select id="mmon2"></select>
+<label for="mmonto2">Cuánto recibiste</label><input id="mmonto2" inputmode="decimal"></div>
+<label><input type="checkbox" id="mhoy" checked>Fue hoy</label>
+<input type="date" id="mfecha" aria-label="Fecha" hidden>
+<div id="ztasa"><label for="mref">Te pagaron a tasa</label><select id="mref"><option value="par">Paralelo / negro</option><option value="bcv">BCV</option></select>
+<label for="mtasa">Bs por $ ese día (puedes corregirla)</label><input id="mtasa" inputmode="decimal">
+<p class="small" id="mtnota"></p></div>
+<label for="mnota">Concepto (opcional)</label><input id="mnota" maxlength="60">
+<p class="small down" id="merr"></p>
+<button class="send">Guardar</button> <button type="button" id="mcancel">Cancelar</button>
+</form>
+
+<h2>Movimientos</h2>
+<div id="lista"></div>
+<button type="button" id="vermas" hidden>Ver todos</button>
+</section>
+
+<!-- ================= PAGAR ================= -->
+<section id="vPagar" hidden>
+<div class="card">
+<label for="pmonto" style="margin-top:0">Precio si pagas en bolívares</label>
+<div class="dos"><input id="pmonto" inputmode="decimal" placeholder="0,00">
+<select id="pmon" aria-label="Cómo te dan el precio"><option value="bs">Bolívares</option><option value="bcv">Dólares BCV</option><option value="com" selected>Dólares comercio</option></select></div>
+<div id="zcom"><label for="ptc">Tasa del comercio (Bs por $)</label><input id="ptc" inputmode="decimal"><div class="chips" id="ctc"></div></div>
+<label style="margin-top:14px;color:var(--txt)"><input type="checkbox" id="pacepta" checked>Aceptan dólares en efectivo</label>
+<div id="zdiv"><label for="pdiv">Precio si pagas en efectivo ($)</label><input id="pdiv" inputmode="decimal"><p class="small" id="pdivnota"></p></div>
+<label style="margin-top:14px;color:var(--txt)"><input type="checkbox" id="pacpay">Aceptan USDT (Binance Pay)</label>
+<div id="zpay" hidden><label for="ppay">Precio si pagas con USDT</label><input id="ppay" inputmode="decimal"></div>
+<label for="pnota">¿Qué pagas? (opcional)</label><input id="pnota" maxlength="60" placeholder="Ej. mercado">
+</div>
+<details class="card" id="psaldos">
+<summary id="psum">Tus saldos</summary>
+<div class="dos">
+<div><label for="s_bs">Bolívares</label><input id="s_bs" inputmode="decimal"></div>
+<div><label for="s_cash">Dólares en efectivo</label><input id="s_cash" inputmode="decimal"></div>
+<div><label for="s_usdt">USDT en Binance</label><input id="s_usdt" inputmode="decimal"></div>
+<div><label for="s_usdc">USDC en Ronin</label><input id="s_usdc" inputmode="decimal"></div>
+</div>
+<p class="small" id="porigen"></p>
+<button type="button" id="prest" hidden>Volver a los de Mi dinero</button>
+</details>
+<div class="card res" id="pres" hidden></div>
+</section>
+
+<!-- ================= AJUSTES ================= -->
+<section id="vAjustes" hidden>
+<div class="card"><b>Tasas</b>
+<p class="small">Se actualizan solas al abrir la app. Si cambias una a mano, se queda así hasta la próxima actualización.</p>
+<label for="a_bcv">BCV (Bs por $)</label><input id="a_bcv" inputmode="decimal">
+<label for="a_par">Paralelo / negro (Bs por $)</label><input id="a_par" inputmode="decimal">
+<label for="a_p2p">Te pagan al vender 1 USDT en P2P (Bs)</label><input id="a_p2p" inputmode="decimal">
+<label>Plataforma donde vendes (toca una)</label><div class="chips" id="a_plats"></div>
+<p class="small" id="a_est"></p>
+</div>
+<div class="card"><b>Venta de USDT</b>
+<label for="a_com">Comisión al vender (%)</label><input id="a_com" inputmode="decimal">
+</div>
+<div class="card"><b>USDC en Ronin</b>
+<label for="a_ruta">Cómo los pasas a Binance</label>
+<select id="a_ruta"><option value="ron">Cambio a RON, envío y vendo RON por USDT</option><option value="usdc">Envío USDC directo por la red Ronin</option></select>
+<label for="a_ron">Costo total del pase (%)</label><input id="a_ron" inputmode="decimal">
+<label for="a_min">Mínimo por envío (USDC). 0 si no hay</label><input id="a_min" inputmode="decimal">
+<p class="small">Antes de enviar, abre en Binance <i>Depositar</i>, elige la moneda y confirma que aparezca la red Ronin y su mínimo. Si no aparece, no envíes.</p>
+</div>
+<div class="card"><b>Recomendación</b>
+<label for="a_umb">Ahorro mínimo para que valga la pena vender o mover dinero ($)</label><input id="a_umb" inputmode="decimal">
+<p class="small">Si una forma de pagar ahorra menos que esto, la app te recomienda la más cómoda.</p>
+</div>
+<div class="card"><b>Pagos en efectivo</b>
+<label for="a_rec">Recargo por pagar en divisas, ej. IGTF (%)</label><input id="a_rec" inputmode="decimal">
+</div>
+<div class="card"><b>Respaldo</b>
+<p class="small">Tus movimientos se guardan solo en este teléfono. Si borras los datos de Chrome o cambias de teléfono se pierden. Guarda un respaldo de vez en cuando.</p>
+<button type="button" id="exp">Guardar respaldo</button> <button type="button" id="imp">Restaurar</button>
+<input type="file" id="arch" accept=".json,application/json" hidden>
+</div>
+<p class="small">Tasas de referencia: DolarApi (BCV y paralelo) y CriptoYa (P2P). El precio final depende del anuncio que tomes. En P2P libera tus USDT solo cuando veas el dinero en tu banco.</p>
+</section>
+</main>
+
+<nav class="abajo">
+<button type="button" id="nInicio" class="on">🏠 Inicio</button>
+<button type="button" id="nPagar">💳 Pagar</button>
+<button type="button" id="nAjustes">⚙️ Ajustes</button>
+</nav>
+<div id="toast" role="status" hidden></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+/* Acepta 5.000 / 5000 / 1.234,56 / 1234.56 / 20$ */
+function num(t){
+  let s=String(t??'').trim().replace(/bs\.?|usdt|usdc|\$|\s/gi,'');
+  if(!/^\d[\d.,]*$|^[.,]\d+$/.test(s))return NaN;
+  const c=s.lastIndexOf(','),p=s.lastIndexOf('.');
+  if(c>-1&&p>-1)s=c>p?s.replace(/\./g,'').replace(',','.'):s.replace(/,/g,'');
+  else if(/^[1-9]\d{0,2}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');
+  else if((s.match(/,/g)||[]).length>1)s=s.replace(/,/g,'');
+  else s=s.replace(',','.');
+  return Number(s);
+}
+const val=id=>{const n=num($(id).value);return n>0?n:0};
+const fmt=n=>(Math.abs(n)<0.005?0:n).toLocaleString('es-VE',{minimumFractionDigits:2,maximumFractionDigits:2});
+const arriba=n=>Math.ceil(n*100-1e-6)/100;
+const r2=n=>Math.round(n*100)/100;
+const hoyLocal=()=>{const n=new Date();return new Date(n-n.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const nodo=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
+const boton=(txt,fn,cls)=>{const b=nodo('button',txt,cls);b.type='button';b.onclick=fn;return b};
+const CUENTAS={bs:'Bolívares',cash:'Dólares en efectivo',usdt:'USDT en Binance',usdc:'USDC en Ronin'};
+const dinero=(n,m)=>m==='bs'?'Bs '+fmt(n):m==='cash'?'$'+fmt(n):fmt(n)+' '+m.toUpperCase();
+function aviso(t){const e=$('toast');e.textContent=t;e.hidden=false;clearTimeout(aviso.h);aviso.h=setTimeout(()=>e.hidden=true,2800)}
+
+let cfg=Object.assign({bcv:0,par:0,p2p:0,plat:'Binance',plats:[],ts:0,fallo:'',com:0,ruta:'ron',ronfee:1,min:50,rec:0,umbral:3},store.get('cfg')||{});
+const guardarCfg=()=>store.set('cfg',cfg);
+let movs=store.get('movs');if(!Array.isArray(movs))movs=[];
+const guardarMovs=()=>store.set('movs',movs);
+const tasaRef=ref=>ref==='bcv'?cfg.bcv:(cfg.par||cfg.p2p);
+
+/* ================= TASAS ================= */
+async function json(u){const c=new AbortController();const h=setTimeout(()=>c.abort(),9000);
+  try{const r=await fetch(u,{signal:c.signal,cache:'no-store'});if(!r.ok)throw 0;return await r.json()}finally{clearTimeout(h)}}
+const NOMBRES={binancep2p:'Binance',okexp2p:'OKX',bybitp2p:'Bybit',bitgetp2p:'Bitget',bingxp2p:'BingX',mexcp2p:'MEXC'};
+/* CriptoYa da dos precios por plataforma: se toma el menor para no prometer de más */
+const precioVenta=x=>{const v=[x.totalBid,x.totalAsk,x.bid,x.ask].filter(n=>n>0);return v.length?Math.min(...v):0};
+let cargando=false;
+async function cargarTasas(){
+  if(cargando)return;cargando=true;$('hEst').textContent='Actualizando…';
+  const [of,cy]=await Promise.allSettled([json('https://ve.dolarapi.com/v1/dolares'),json('https://criptoya.com/api/usdt/ves/100')]);
+  const fallas=[];
+  if(of.status==='fulfilled'&&Array.isArray(of.value)){
+    const o=of.value.find(x=>x.fuente==='oficial'),p=of.value.find(x=>x.fuente==='paralelo');
+    if(o?.promedio>0)cfg.bcv=o.promedio;else fallas.push('BCV');
+    if(p?.promedio>0)cfg.par=p.promedio;else fallas.push('paralelo');
+  }else fallas.push('BCV','paralelo');
+  const l=cy.status==='fulfilled'?Object.keys(NOMBRES).filter(k=>cy.value?.[k]).map(k=>[NOMBRES[k],precioVenta(cy.value[k])]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]):[];
+  if(l.length){cfg.plats=l;const e=l.find(x=>x[0]===cfg.plat)||l.find(x=>x[0]==='Binance')||l[0];cfg.plat=e[0];cfg.p2p=e[1]}
+  else{fallas.push('P2P');if(!cfg.p2p&&cfg.par)cfg.p2p=cfg.par}
+  if(fallas.length<4)cfg.ts=Date.now();
+  cfg.fallo=fallas.join(', ');
+  guardarCfg();cargando=false;refrescar();
+}
+function hace(ts){if(!ts)return 'nunca';const m=Math.round((Date.now()-ts)/6e4);
+  if(m<1)return 'ahora';if(m<60)return `hace ${m} min`;const h=Math.round(m/60);if(h<24)return `hace ${h} h`;
+  return 'el '+new Date(ts).toLocaleDateString('es-VE')}
+function pintarTasas(){
+  $('hBcv').textContent=cfg.bcv?fmt(cfg.bcv):'—';$('hPar').textContent=cfg.par?fmt(cfg.par):'—';
+  $('hP2p').textContent=cfg.p2p?fmt(cfg.p2p):'—';$('hPlat').textContent=cfg.plat+' vende';
+  $('hEst').textContent=cargando?'Actualizando…':cfg.fallo?(cfg.ts?`Sin conexión: tasas de ${hace(cfg.ts)}`:'No cargaron las tasas: ponlas en Ajustes'):`Actualizado ${hace(cfg.ts)}`;
+  $('a_est').textContent=cfg.fallo?`No se pudo actualizar: ${cfg.fallo}. Revisa esas tasas.`:`Actualizado ${hace(cfg.ts)}.`;
+}
+
+/* ================= MI DINERO ================= */
+/* Saldos y "lotes" de bolívares: lo primero que entra es lo primero que se gasta */
+function resumir(lista){
+  const saldo={bs:0,cash:0,usdt:0,usdc:0},lotes=[];let deuda=0;
+  const orden=[...lista].sort((a,b)=>a.fecha.localeCompare(b.fecha)||a.id-b.id);
+  const sale=(m,n)=>{saldo[m]-=n;if(m!=='bs')return;for(const l of lotes){const q=Math.min(l.queda,n);l.queda-=q;n-=q}deuda+=n};
+  const entra=(m,n,tasa,ref,id)=>{saldo[m]+=n;if(m!=='bs')return;const paga=Math.min(deuda,n);deuda-=paga;if(tasa>0)lotes.push({id,tasa,ref,queda:n-paga})};
+  for(const v of orden){
+    if(v.tipo==='in')entra(v.mon,v.monto,v.tasa,v.ref,v.id);
+    else if(v.tipo==='out')sale(v.mon,v.monto);
+    else{sale(v.mon,v.monto);entra(v.mon2,v.monto2,v.mon!=='bs'?v.monto2/v.monto:0,'par',v.id)}
+  }
+  for(const k in saldo)if(Math.abs(saldo[k])<0.005)saldo[k]=0;
+  return {saldo,lotes};
+}
+function variacion(queda,tasa,ref){
+  const hoy=tasaRef(ref);if(!(hoy>0&&tasa>0&&queda/tasa>=0.01))return null;
+  const antes=queda/tasa,ahora=queda/hoy;return {antes,ahora,dif:ahora-antes,pct:(ahora/antes-1)*100};
+}
+const color=n=>n>0.005?'up':n<-0.005?'down':'';
+const cambio=(d,pct)=>Math.abs(d)<=0.005?'Sin cambio':`${d>0?'▲ +':'▼ −'}$${fmt(Math.abs(d))} (${fmt(Math.abs(pct))}%)`;
+let verTodos=false;
+
+function verInicio(){
+  const {saldo,lotes}=resumir(movs),ref=cfg.par||cfg.p2p;
+  const usd=saldo.cash+saldo.usdt+saldo.usdc;
+  const c=$('saldo');
+  c.replaceChildren(nodo('div','Tienes en total','small'),nodo('div',ref>0?'$'+fmt(usd+saldo.bs/ref):'—','big'),
+    nodo('div',cfg.p2p>0?`≈ Bs ${fmt(saldo.bs+usd*cfg.p2p)}  ·  bolívares a tasa paralela`:'','small'));
+  for(const k in CUENTAS){const f=nodo('div',null,'row');f.append(nodo('span',CUENTAS[k]),nodo('b',dinero(saldo[k],k),saldo[k]<0?'down':''));c.append(f)}
+  let antes=0,ahora=0;lotes.forEach(l=>{const v=variacion(l.queda,l.tasa,l.ref);if(v){antes+=v.antes;ahora+=v.ahora}});
+  if(antes>0){const d=ahora-antes;
+    c.append(nodo('div','Tus bolívares, medidos en dólares, desde que los recibiste:','small'),nodo('div',cambio(d,d/antes*100),'t '+color(d)))}
+  if(Object.values(saldo).some(n=>n<0))c.append(nodo('p','Hay una cuenta en negativo: falta anotar algún ingreso o hay un gasto de más.','small down'));
+  $('inicial').hidden=movs.length>0;
+
+  const orden=[...movs].sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.id-a.id);
+  const mostrar=verTodos?orden:orden.slice(0,30);
+  $('vermas').hidden=orden.length<=mostrar.length;
+  $('lista').replaceChildren(...mostrar.map(v=>{
+    const card=nodo('div',null,'card'),f=nodo('div',null,'row'),izq=nodo('div'),der=nodo('div');
+    const dias=Math.round((new Date(hoyLocal())-new Date(v.fecha))/864e5);
+    izq.append(nodo('b',v.nota||{in:'Ingreso',out:'Gasto',chg:'Cambio'}[v.tipo]),
+      nodo('div',v.fecha.split('-').reverse().join('/')+(dias>0?` · hace ${dias} ${dias===1?'día':'días'}`:' · hoy'),'small'));
+    if(v.tipo==='chg')der.append(nodo('div','−'+dinero(v.monto,v.mon),'down'),nodo('div','+'+dinero(v.monto2,v.mon2),'up'));
+    else der.append(nodo('b',(v.tipo==='in'?'+':'−')+dinero(v.monto,v.mon),v.tipo==='in'?'up':'down'));
+    f.append(izq,der);card.append(f);
+    const lote=lotes.find(l=>l.id===v.id);
+    if(lote){
+      const r=variacion(lote.queda,lote.tasa,lote.ref);
+      if(r)card.append(nodo('div',`Te quedan Bs ${fmt(lote.queda)} de aquí. A ${fmt(lote.tasa)} eran $${fmt(r.antes)}; hoy valen $${fmt(r.ahora)}`,'small'),nodo('div',cambio(r.dif,r.pct),color(r.dif)));
+      else if(lote.queda/lote.tasa<0.01)card.append(nodo('div','Ya gastaste estos bolívares.','small'));
+    }
+    card.append(boton('Editar',()=>abrir(v.tipo,v),'x'),boton('Borrar',()=>{if(confirm('¿Borrar este movimiento?')){movs=movs.filter(x=>x.id!==v.id);guardarMovs();refrescar()}},'x'));
+    return card;
+  }));
+  if(!movs.length)$('lista').append(nodo('p','Aún no hay movimientos.','small'));
+}
+
+/* saldos iniciales */
+$('ibtn').onclick=()=>{
+  const tasa=cfg.par||cfg.p2p;let id=Date.now();const hoy=hoyLocal();const nuevos=[];
+  for(const k in CUENTAS){const n=val('i_'+k);if(!n)continue;
+    if(k==='bs'&&!(tasa>0)){$('ierr').textContent='Falta la tasa paralela. Ponla en Ajustes.';return}
+    nuevos.push({id:id++,tipo:'in',fecha:hoy,mon:k,monto:n,nota:'Saldo inicial',...(k==='bs'?{ref:'par',tasa}:{})})}
+  if(!nuevos.length){$('ierr').textContent='Escribe al menos un saldo.';return}
+  movs.push(...nuevos);guardarMovs();refrescar();aviso('Saldos guardados');
+};
+
+/* formulario de movimientos */
+let tipo='in',editId=null,tasaManual=false,historia=null;
+for(const id of ['mmon','mmon2'])for(const k in CUENTAS)$(id).add(new Option(CUENTAS[k],k));
+function formTasa(){
+  const ver=tipo==='in'&&$('mmon').value==='bs';$('ztasa').hidden=!ver;
+  if(ver)sugerirTasa();
+}
+async function sugerirTasa(){
+  if(tasaManual)return;
+  const ref=$('mref').value,fecha=$('mhoy').checked?hoyLocal():$('mfecha').value;
+  $('mtnota').textContent='';
+  if(fecha===hoyLocal()){$('mtasa').value=tasaRef(ref)?fmt(tasaRef(ref)):'';return}
+  $('mtasa').value='';if(!fecha)return;$('mtnota').textContent='Buscando la tasa de ese día…';
+  try{historia=historia||await json('https://ve.dolarapi.com/v1/historicos/dolares')}catch(e){}
+  if(tasaManual||ref!==$('mref').value||fecha!==$('mfecha').value||$('mhoy').checked)return;
+  const f=ref==='bcv'?'oficial':'paralelo';
+  const r=(historia||[]).filter(x=>x.fuente===f&&x.fecha<=fecha).sort((a,b)=>a.fecha.localeCompare(b.fecha)).pop();
+  if(r?.promedio>0){$('mtasa').value=fmt(r.promedio);$('mtnota').textContent=`Tasa publicada el ${r.fecha.split('-').reverse().join('/')}.`}
+  else $('mtnota').textContent='No encontré la tasa de ese día: escríbela.';
+}
+function abrir(t,v){
+  tipo=t;editId=v?v.id:null;tasaManual=!!v;$('mf').reset();$('mf').hidden=false;$('merr').textContent='';
+  $('mtit').textContent=(v?'Editar ':'')+{in:'ingreso',out:'gasto',chg:'cambio entre cuentas (ej. vendí USDT)'}[t];
+  $('lmon').textContent=t==='chg'?'Sale de':'Cuenta';
+  $('hacia').hidden=t!=='chg';$('mfecha').max=hoyLocal();
+  $('mmon').value=v?v.mon:t==='chg'?'usdt':'bs';$('mmon2').value=v?.mon2||'bs';
+  $('mmonto').value=v?fmt(v.monto):'';$('mmonto2').value=v?.monto2?fmt(v.monto2):'';$('mnota').value=v?.nota||'';
+  const hoy=!v||v.fecha===hoyLocal();$('mhoy').checked=hoy;$('mfecha').hidden=hoy;$('mfecha').value=v?v.fecha:hoyLocal();
+  if(v?.ref)$('mref').value=v.ref;$('mtasa').value=v?.tasa?fmt(v.tasa):'';
+  formTasa();sugerirCambio();
+  $('mf').scrollIntoView({block:'start',behavior:'smooth'});$('mmonto').focus({preventScroll:true});
+}
+function sugerirCambio(){
+  const m=$('mmon').value,m2=$('mmon2').value,n=num($('mmonto').value);let s='';
+  if(tipo==='chg'&&n>0){if(m!=='bs'&&m2==='bs'&&cfg.p2p)s=fmt(n*cfg.p2p*(1-cfg.com/100));
+    else if(m==='usdc'&&m2==='usdt')s=fmt(n*(1-cfg.ronfee/100));else if(m==='bs'&&m2!=='bs'&&cfg.p2p)s=fmt(n/cfg.p2p)}
+  $('mmonto2').placeholder=s?'Aprox. '+s:'';
+}
+$('bIn').onclick=()=>abrir('in');$('bOut').onclick=()=>abrir('out');$('bChg').onclick=()=>abrir('chg');
+$('mcancel').onclick=()=>{$('mf').hidden=true;editId=null};
+$('mmon').onchange=()=>{formTasa();sugerirCambio()};$('mmon2').onchange=sugerirCambio;$('mmonto').oninput=sugerirCambio;
+$('mhoy').onchange=()=>{$('mfecha').hidden=$('mhoy').checked;tasaManual=false;sugerirTasa()};
+$('mfecha').onchange=$('mref').onchange=()=>{tasaManual=false;sugerirTasa()};
+$('mtasa').oninput=()=>tasaManual=true;
+$('mf').onsubmit=e=>{e.preventDefault();
+  const falla=t=>$('merr').textContent=t;
+  const v={id:editId||Date.now(),tipo,fecha:$('mhoy').checked?hoyLocal():$('mfecha').value,mon:$('mmon').value,monto:num($('mmonto').value),nota:$('mnota').value.trim()};
+  if(!(v.monto>0))return falla('Escribe un monto válido.');
+  if(!/^\d{4}-\d\d-\d\d$/.test(v.fecha)||v.fecha>hoyLocal())return falla('Escoge una fecha que no sea futura.');
+  if(tipo==='in'&&v.mon==='bs'){v.ref=$('mref').value;v.tasa=num($('mtasa').value);if(!(v.tasa>0))return falla('Escribe a qué tasa te pagaron.')}
+  if(tipo==='chg'){v.mon2=$('mmon2').value;v.monto2=num($('mmonto2').value);
+    if(v.mon2===v.mon)return falla('Escoge dos cuentas distintas.');if(!(v.monto2>0))return falla('Escribe cuánto recibiste.')}
+  const resto=movs.filter(x=>x.id!==editId);
+  if(tipo!=='in'&&v.monto>resumir(resto).saldo[v.mon]+0.005&&!confirm('Eso es más de lo que tienes anotado en esa cuenta. ¿Guardar igual?'))return;
+  movs=[...resto,v];guardarMovs();$('mf').hidden=true;aviso(editId?'Movimiento actualizado':'Movimiento guardado');editId=null;refrescar();
+};
+$('vermas').onclick=()=>{verTodos=true;verInicio()};
+
+/* ================= PAGAR ================= */
+function calcular(d){
+  const vRon=d.vUsdt*(1-d.ronfee/100);
+  const usaBs=Math.min(d.bs,d.precio);let falta=d.precio-usaBs;const faltaInicial=falta;
+  const fuentes=[{id:'usdt',valor:d.vUsdt,saldo:d.usdt},{id:'usdc',valor:vRon,saldo:d.usdc>=d.min?d.usdc:0},{id:'cash',valor:d.vCash,saldo:d.cash}]
+    .filter(f=>f.saldo>0&&f.valor>0).sort((a,b)=>b.valor-a.valor);
+  const usa={usdt:0,usdc:0,cash:0};
+  for(const f of fuentes){if(falta<=0.005)break;
+    /* el efectivo se entrega en billetes enteros */
+    const n=Math.min(f.id==='cash'?Math.ceil(falta/f.valor-1e-9):arriba(falta/f.valor),f.saldo);
+    usa[f.id]=n;falta-=n*f.valor}
+  const envio=usa.usdc?Math.max(usa.usdc,d.min):0;
+  const vendidos=r2(usa.usdt+usa.usdc*(1-d.ronfee/100));
+  return {...usa,usaBs,faltaInicial,falta:falta>0.005?falta:0,vRon,envio,vendidos,
+    pagoBs:Math.max(0,d.precio-usa.cash*d.vCash),vuelto:Math.max(0,usa.cash*d.vCash-d.precio)};
+}
+let saldosEditados=false;
+const saldosMios=()=>{if(movs.length){const s=resumir(movs).saldo;for(const k in s)s[k]=Math.max(0,s[k]);return s}return store.get('saldos')||{bs:0,cash:0,usdt:0,usdc:0}};
+function llenarSaldos(){
+  if(!saldosEditados){const s=saldosMios();for(const k in CUENTAS)$('s_'+k).value=s[k]?fmt(s[k]):''}
+  $('porigen').textContent=saldosEditados?'Los cambiaste a mano: este pago no se puede registrar en Mi dinero.':movs.length?'Tomados de Mi dinero.':'Escríbelos aquí, o anótalos en Inicio para no repetirlos.';
+  $('prest').hidden=!(saldosEditados&&movs.length);
+}
+function chips(id,lista,actual,fn){$(id).replaceChildren(...lista.filter(x=>x[1]>0).map(([n,v])=>{const b=boton(`${n} ${fmt(v)}`,()=>fn(v));if(Math.abs(v-actual)<0.005)b.classList.add('on');return b}))}
+
+/* Compara las formas de pagar. Todo se mide en dólares de tu dinero:
+   tus bolívares valen lo que te pagan al vender 1 USDT, porque es lo que te cuesta reponerlos. */
+let selId=null,ultimo=null;
+const cap=t=>t[0].toUpperCase()+t.slice(1);
+function opciones(x){
+  const {s,bsPrice,cashNeed,payPrice,vUsdt}=x,ops=[];
+  const viaBs=precio=>{const r=calcular({precio,bs:s.bs,usdt:s.usdt,usdc:s.usdc,cash:0,vCash:0,vUsdt,ronfee:cfg.ronfee,min:cfg.min});
+    r.costo=r.usaBs/vUsdt+r.usdt+r.usdc;r.pasos=(r.envio?1:0)+(r.vendidos?1:0);return r};
+  const rb=viaBs(bsPrice);
+  ops.push({id:'bs',nombre:'todo en bolívares',ok:!rb.falta,costo:rb.costo,pasos:rb.pasos,r:rb,cash:0});
+  if(cashNeed>0){
+    ops.push({id:'cash',nombre:'todo en efectivo',ok:s.cash>=cashNeed-0.005,costo:cashNeed,pasos:0,cash:cashNeed});
+    const billetes=Math.floor(Math.min(s.cash,cashNeed)+1e-9);
+    if(billetes>0&&billetes<cashNeed-0.005){
+      const rm=viaBs(bsPrice*(1-billetes/cashNeed));
+      ops.push({id:'mix',nombre:`$${billetes} en efectivo + resto en Bs`,ok:!rm.falta,costo:billetes+rm.costo,pasos:rm.pasos,r:rm,cash:billetes,mixto:true});
+    }
+  }
+  if(payPrice>0)ops.push({id:'pay',nombre:'con USDT por Binance Pay',ok:s.usdt>=payPrice-0.005,costo:payPrice,pasos:0,cash:0,usdtPay:payPrice});
+  const vi=ops.filter(o=>o.ok).sort((a,b)=>a.costo-b.costo);
+  let rec=null,msg='';
+  if(vi.length){
+    const best=vi[0],cerca=vi.filter(o=>o.costo-best.costo<cfg.umbral-0.005);
+    if(cerca.length>1){
+      rec=[...cerca].sort((a,b)=>a.pasos-b.pasos||a.costo-b.costo)[0];
+      msg=rec===best?`Es la más barata y además la más cómoda.`:
+        `${cap(best.nombre)} te ahorraría solo $${fmt(rec.costo-best.costo)}: menos de tu mínimo de $${fmt(cfg.umbral)}, así que no vale el proceso. Paga como te sea más cómodo.`;
+    }else{
+      rec=best;const sig=vi[1];
+      msg=sig?`Ahorras <b>$${fmt(sig.costo-best.costo)}</b> frente a ${sig.nombre}.`:'Es la única forma en que te alcanza.';
+    }
+  }
+  return {ops,rec,msg};
+}
+
+function calcPago(){
+  const mon=$('pmon').value,monto=num($('pmonto').value),tc=num($('ptc').value),out=$('pres');
+  $('zcom').hidden=mon!=='com';
+  const s={};for(const k in CUENTAS)s[k]=val('s_'+k);
+  $('psum').textContent=`Tus saldos: Bs ${fmt(s.bs)} · $${fmt(s.cash)} · ${fmt(s.usdt)} USDT${s.usdc?` · ${fmt(s.usdc)} USDC`:''}`;
+  chips('ctc',[['Paralelo',cfg.par],[cfg.plat,cfg.p2p],['Última',store.get('ultimaTc')]],tc,v=>{$('ptc').value=fmt(v);selId=null;calcPago()});
+  const acepta=$('pacepta').checked;$('zdiv').hidden=!acepta;
+  $('pdiv').placeholder=mon!=='bs'&&monto>0?`Igual: ${fmt(monto)}`:'Ej. 25';
+  $('pdivnota').textContent=mon==='bs'?'Escríbelo si también te dan un precio en dólares.':'Déjalo vacío si en efectivo cuesta lo mismo. Si te hacen descuento, escribe el precio con descuento.';
+  if(!(monto>0)){out.hidden=true;return}
+  out.hidden=false;
+  const tasaPrecio=mon==='bs'?1:mon==='bcv'?cfg.bcv:tc;
+  if(!(tasaPrecio>0)){out.textContent=mon==='com'?'Escribe la tasa del comercio.':'Falta la tasa BCV. Ponla en Ajustes.';return}
+  if(!(cfg.p2p>0)){out.textContent='Falta la tasa de venta en P2P. Ponla en Ajustes.';return}
+  const vUsdt=cfg.p2p*(1-cfg.com/100),bsPrice=monto*tasaPrecio;
+  const pdiv=num($('pdiv').value),cashPrice=acepta?(pdiv>0?pdiv:mon!=='bs'?monto:0):0;
+  const cashNeed=r2(cashPrice*(1+cfg.rec/100));
+  const pay=$('pacpay').checked;$('zpay').hidden=!pay;
+  $('ppay').placeholder=cashPrice>0?`Igual que en efectivo: ${fmt(cashPrice)}`:mon!=='bs'?`Ej. ${fmt(monto)}`:'Ej. 25';
+  const pp=num($('ppay').value),payPrice=pay?(pp>0?pp:cashPrice>0?cashPrice:mon!=='bs'?monto:0):0;
+  const {ops,rec,msg}=opciones({s,bsPrice,cashNeed,payPrice,vUsdt});
+  const sel=ops.find(o=>o.id===selId)||rec||ops[0];
+  ultimo={ops,sel,vUsdt,ref:mon==='bcv'?'bcv':'par'};
+  const best=Math.min(...ops.filter(o=>o.ok).map(o=>o.costo));
+  const H=[];
+  H.push(rec?`<b class="t">👉 Te conviene: ${rec.nombre}</b><div>${msg}</div>`:'<b class="t">❌ No te alcanza de ninguna forma</b>');
+  H.push(`<div class="small" style="margin-top:6px">En bolívares: Bs ${fmt(bsPrice)}${mon==='bs'?'':` ($${fmt(monto)} a ${fmt(tasaPrecio)})`}${cashNeed?` · En efectivo: $${fmt(cashNeed)}${cfg.rec?` (con ${fmt(cfg.rec)}% de recargo)`:''}`:''}</div>`);
+  H.push('<div style="margin-top:10px"><b>Lo que te cuesta cada opción</b> <span class="small">(toca una para ver los pasos)</span></div>');
+  for(const o of ops){
+    const d=o.costo-best,lado=!o.ok?'<span class="down">no te alcanza</span>':Math.abs(d)<0.005?'<span class="up">más barata</span>':`<span class="down">+$${fmt(d)}</span>`;
+    H.push(`<button type="button" data-op="${o.id}" class="op${o===sel?' sel':''}${o.ok?'':' no'}"><span>${cap(o.nombre)}${o===rec?' ✓':''}</span><span><b>$${fmt(o.costo)}</b><br><small>${lado}</small></span></button>`);
+  }
+  /* pasos de la opción elegida */
+  const r=sel.r,P=[];
+  if(r?.envio)P.push(`Pasa <b>${fmt(r.envio)} USDC</b> de Ronin a Binance ${cfg.ruta==='usdc'?'(directo en USDC)':'(cambiando a RON y vendiendo el RON por USDT)'}. Te llegan unos ${fmt(r.envio*(1-cfg.ronfee/100))} USDT.${r.envio>r.usdc+0.005?` Mandas más de lo necesario por el mínimo de ${fmt(cfg.min)}; lo que sobra queda en Binance.`:''}`);
+  if(r?.vendidos)P.push(`Vende <b>${fmt(r.vendidos)} USDT</b> en ${cfg.plat} P2P. Recibes unos Bs ${fmt(r.vendidos*vUsdt)}.`);
+  const partes=[];if(r&&r.pagoBs>0.005)partes.push(`<b>Bs ${fmt(r.pagoBs)}</b>`);if(sel.cash)partes.push(`<b>$${fmt(sel.cash)}</b> en efectivo`);
+  if(sel.usdtPay)partes.push(`<b>${fmt(sel.usdtPay)} USDT</b> por Binance Pay`);
+  if(partes.length)P.push(`Paga ${partes.join(' + ')}.`);
+  H.push(`<div style="margin-top:10px"><b>Cómo pagar: ${sel.nombre}</b></div>`);
+  if(sel.ok){
+    H.push('<ol>'+P.map(x=>`<li>${x}</li>`).join('')+'</ol>');
+    if(sel.mixto)H.push('<div class="small">Pregunta antes si te respetan el precio en efectivo por la parte que pagas en dólares.</div>');
+    const qBs=s.bs+(r?r.vendidos*vUsdt-r.pagoBs:0),qUsdt=s.usdt-(sel.usdtPay||0)-(r?r.usdt-(r.envio-r.usdc)*(1-cfg.ronfee/100):0);
+    H.push(`<div class="small" style="margin-top:6px">Te quedan: Bs ${fmt(Math.max(0,qBs))} · ${fmt(qUsdt)} USDT · ${fmt(s.usdc-(r?.envio||0))} USDC · $${fmt(s.cash-sel.cash)}</div>`);
+  }else{
+    H.push(sel.id==='pay'?`<div class="down">Te faltan ${fmt(sel.usdtPay-s.usdt)} USDT.</div>`:sel.id==='cash'?`<div class="down">Te faltan $${fmt(sel.cash-s.cash)} en efectivo.</div>`:`<div class="down">Aun vendiendo todo te faltan Bs ${fmt(r.falta)} (unos ${fmt(arriba(r.falta/vUsdt))} USDT).</div>`);
+    if(s.usdc>0&&s.usdc<cfg.min)H.push(`<div class="small">Tus ${fmt(s.usdc)} USDC no llegan al mínimo de envío (${fmt(cfg.min)}), así que no los conté.</div>`);
+  }
+  if(r?.envio)H.push('<div class="small">⚠️ Antes de enviar, revisa en Binance → Depositar que la red Ronin esté activa. Deja algo de RON para la comisión de red.</div>');
+  if(r?.vendidos)H.push('<div class="small">🔒 Libera tus USDT solo cuando veas el dinero en tu banco. Un capture no basta.</div>');
+  H.push(`<div class="small" style="margin-top:6px">Cómo comparo: tus bolívares cuentan a Bs ${fmt(vUsdt)} por $, lo que recibes al vender 1 USDT, porque es lo que te cuesta reponerlos.</div>`);
+  out.innerHTML=H.join('');
+  if(sel.ok&&movs.length&&!saldosEditados)out.append(boton(`✓ Ya pagué así: registrar en Mi dinero`,()=>registrar(),'send'));
+  else if(sel.ok&&!movs.length)out.append(nodo('p','Anota tu dinero en Inicio y podrás registrar los pagos con un toque.','small'));
+}
+$('pres').addEventListener('click',e=>{const b=e.target.closest('[data-op]');if(b){selId=b.dataset.op;calcPago()}});
+
+function registrar(){
+  const {sel,vUsdt}=ultimo,r=sel.r;
+  if(!confirm(`Se anotará en Mi dinero, con fecha de hoy, el pago "${sel.nombre}". Si al final vendiste o pagaste otra cantidad, corrígelo con Editar. ¿Seguir?`))return;
+  const hoy=hoyLocal(),nota=$('pnota').value.trim()||'Pago';let id=Date.now();
+  const add=v=>movs.push({id:id++,fecha:hoy,...v});
+  if(r?.envio)add({tipo:'chg',mon:'usdc',monto:r2(r.envio),mon2:'usdt',monto2:r2(r.envio*(1-cfg.ronfee/100)),nota:'Pase Ronin → Binance'});
+  if(r?.vendidos)add({tipo:'chg',mon:'usdt',monto:r.vendidos,mon2:'bs',monto2:r2(r.vendidos*vUsdt),nota:'Venta P2P en '+cfg.plat});
+  if(r&&r.pagoBs>0.005)add({tipo:'out',mon:'bs',monto:r2(r.pagoBs),nota});
+  if(sel.cash)add({tipo:'out',mon:'cash',monto:sel.cash,nota});
+  if(sel.usdtPay)add({tipo:'out',mon:'usdt',monto:sel.usdtPay,nota});
+  guardarMovs();$('pmonto').value='';$('pdiv').value='';$('ppay').value='';$('pnota').value='';selId=null;
+  ver('Inicio');aviso('Pago registrado');
+}
+for(const id of ['pmonto','ptc','pdiv','ppay'])$(id).oninput=()=>{selId=null;calcPago()};
+$('pnota').oninput=calcPago;
+$('ptc').addEventListener('change',()=>{const n=num($('ptc').value);if(n>0)store.set('ultimaTc',n)});
+$('pmon').onchange=$('pacepta').onchange=$('pacpay').onchange=()=>{selId=null;calcPago()};
+for(const k in CUENTAS)$('s_'+k).oninput=()=>{saldosEditados=true;selId=null;const s={};for(const j in CUENTAS)s[j]=val('s_'+j);store.set('saldos',s);llenarSaldos();calcPago()};
+$('prest').onclick=()=>{saldosEditados=false;llenarSaldos();calcPago()};
+
+/* ================= AJUSTES ================= */
+const CAMPOS={a_bcv:'bcv',a_par:'par',a_p2p:'p2p',a_com:'com',a_ron:'ronfee',a_min:'min',a_rec:'rec',a_umb:'umbral'};
+function pintarAjustes(){
+  for(const id in CAMPOS)if(document.activeElement!==$(id))$(id).value=cfg[CAMPOS[id]]||cfg[CAMPOS[id]]===0?fmt(cfg[CAMPOS[id]]):'';
+  $('a_ruta').value=cfg.ruta;
+  chips('a_plats',cfg.plats,cfg.p2p,v=>{const e=cfg.plats.find(x=>x[1]===v);cfg.plat=e[0];cfg.p2p=v;guardarCfg();refrescar()});
+}
+for(const id in CAMPOS)$(id).oninput=()=>{
+  const n=num($(id).value),k=CAMPOS[id];
+  const ok=['bcv','par','p2p'].includes(k)?n>0:k==='min'||k==='umbral'?n>=0:n>=0&&n<50;
+  $(id).style.borderColor=ok?'':'var(--down)';if(!ok)return;
+  cfg[k]=n;if(k==='p2p'&&!cfg.plats.some(x=>Math.abs(x[1]-n)<0.005))cfg.plat='Tu tasa';
+  guardarCfg();refrescar();
+};
+$('a_ruta').onchange=()=>{cfg.ruta=$('a_ruta').value;cfg.ronfee=cfg.ruta==='usdc'?0.1:1;guardarCfg();refrescar()};
+$('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({movs,cfg},null,1)],{type:'application/json'}));
+  a.download='respaldo-pagoassist-'+hoyLocal()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
+$('imp').onclick=()=>$('arch').click();
+$('arch').onchange=async()=>{try{
+  let l=JSON.parse(await $('arch').files[0].text());const c=Array.isArray(l)?null:l.cfg;l=Array.isArray(l)?l:l.movs;
+  const bien=v=>v&&['in','out','chg'].includes(v.tipo)&&/^\d{4}-\d\d-\d\d$/.test(v.fecha)&&v.mon in CUENTAS&&v.monto>0&&(v.tipo!=='chg'||(v.mon2 in CUENTAS&&v.monto2>0));
+  if(!Array.isArray(l)||!l.every(bien))throw 0;
+  if(confirm(`Esto reemplaza tus movimientos por los ${l.length} del respaldo. ¿Seguir?`)){
+    movs=l;guardarMovs();
+    if(c&&typeof c==='object')for(const k of ['com','ruta','ronfee','min','rec'])if(k in c)cfg[k]=c[k];
+    guardarCfg();refrescar();aviso('Respaldo restaurado')}
+}catch(e){alert('Ese archivo no es un respaldo válido.')}$('arch').value=''};
+
+/* ================= GENERAL ================= */
+let vista='Inicio';
+function ver(n){vista=n;for(const v of ['Inicio','Pagar','Ajustes']){$('v'+v).hidden=v!==n;$('n'+v).classList.toggle('on',v===n)}
+  if(n==='Pagar'){saldosEditados=false;llenarSaldos()}
+  refrescar();window.scrollTo(0,0);if(n==='Pagar'&&!$('pmonto').value)$('pmonto').focus()}
+for(const v of ['Inicio','Pagar','Ajustes'])$('n'+v).onclick=()=>ver(v);
+function refrescar(){pintarTasas();pintarAjustes();if(vista==='Inicio')verInicio();if(vista==='Pagar'){llenarSaldos();calcPago()}}
+$('hAct').onclick=cargarTasas;
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-cfg.ts>3e5)cargarTasas()});
+setInterval(()=>{if(!document.hidden)pintarTasas()},6e4);
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+refrescar();cargarTasas();
+</script>
+</body>
+</html>
